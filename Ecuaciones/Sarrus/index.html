@@ -185,6 +185,11 @@ select{background:#fff}
 </head>
 <body>
 <main class="shell">
+<div id="classSession" hidden>
+ <label for="className">Student name</label>
+ <input id="className" autocomplete="name" maxlength="80">
+ <small id="classStatus" role="status">Enter your name before checking your answers.</small>
+</div>
 <div class="switches" role="tablist" aria-label="App sections"><button id="practiceTab" class="active" role="tab" aria-controls="practiceScreen" aria-selected="true">Practice</button><button id="wholeTab" role="tab" aria-controls="wholeScreen" aria-selected="false" tabindex="-1">Whole Exercises</button></div>
 <div class="workspace">
 <div class="panel">
@@ -424,6 +429,7 @@ function checkWork(){
  }
  if(flags.every(Boolean))t.complete=true;
  showCheck(t,flags);refreshStatus();
+ if(!t.workSeen)recordSessionScore("Sarrus",flags.filter(Boolean).length);
  if(allComplete()){
   if(mode==="cramer")$("solutionPanel").hidden=false;
   else if(!finished){finished=true;end=performance.now();tick()}
@@ -466,7 +472,7 @@ $("difficultySelect").onchange=startRound;
 $("newRound").onclick=startRound;
 $("checkWork").onclick=checkWork;
 $("checkSolution").onclick=checkSolution;
-$("showWork").onclick=function(){var t=current();t.reveal=!t.reveal;renderWorked(t)};
+$("showWork").onclick=function(){var t=current();t.reveal=!t.reveal;if(t.reveal)t.workSeen=true;renderWorked(t)};
 $("resetFields").onclick=function(){
  var t=current();t.values=Array(9).fill("");t.checked=null;t.reveal=false;renderTarget();
 };
@@ -517,7 +523,9 @@ function renderWholeFields(){
   box.append(label,input,status);$(i<4?"wholeDetAnswers":"wholeVarAnswers").appendChild(box);
  });
 }
+var wholeRevealed=false;
 function startWhole(){
+ wholeRevealed=false;
  pauseWholeTimer();wholeElapsed=0;wholeFinished=false;
  var level=$("wholeDifficulty").value,s=generateWhole(level);
  wholeRound={system:s,targets:targetsFor(s,"cramer",level)};
@@ -547,9 +555,11 @@ function checkWhole(){
  });
  var box=$("wholeFeedback");box.hidden=false;box.className="feedback "+(correct===7?"ok":"issue");
  box.textContent=correct===7?"7/7 correct":correct+"/7 correct";
+ if(!wholeRevealed)recordSessionScore("Cramer",correct);
  if(correct===7)stopWholeTimer();
 }
 function revealWhole(){
+ wholeRevealed=true;
  var values=wholeValues();
  wholeKeys.forEach(function(key,i){
   var input=$("wholeAnswer"+key);input.value=String(values[i]);
@@ -662,6 +672,28 @@ $("expandPad").onclick=function(){
 if("ResizeObserver" in window){new ResizeObserver(canvasSize).observe(pad)}else window.addEventListener("resize",canvasSize);
 requestAnimationFrame(canvasSize);
 })();
+</script>
+<script>
+const classSessionKey = new URLSearchParams(location.hash.slice(1)).get("session");
+const classSessionActive = /^[a-f0-9]{64}$/.test(classSessionKey || "");
+if (classSessionActive) document.getElementById("classSession").hidden = false;
+async function recordSessionScore(exercise, score) {
+  if (!classSessionActive) return;
+  const status = document.getElementById("classStatus");
+  const name = document.getElementById("className").value.trim();
+  if (!name) { status.textContent = "Enter your name, then check your answers again."; return; }
+  status.textContent = "Sending result…";
+  try {
+    const response = await fetch("https://headless-pmarqltgvmv-chiispiitas-140b.wix-site-host.com/api/assessment/sarrus", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({action:"record",key:classSessionKey,name,exercise,score}),
+    });
+    if (!response.ok) throw new Error();
+    status.textContent = "Result sent.";
+  } catch {
+    status.textContent = "Could not send the result. Check your answers again to retry.";
+  }
+}
 </script>
 </body>
 </html>

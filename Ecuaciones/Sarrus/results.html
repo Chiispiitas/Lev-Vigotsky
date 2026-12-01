@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Sarrus | Teacher results</title>
+<link rel="stylesheet" href="../../site.css">
+<style>
+main{max-width:54rem;margin:2rem auto;padding:0 1rem}input{width:100%;padding:.65rem;margin:.5rem 0;font:inherit}
+button{font:inherit;padding:.5rem .8rem;cursor:pointer}table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:.6rem;border-bottom:1px solid #ccc}
+</style>
+</head>
+<body>
+<main>
+<h1>Sarrus results</h1>
+<p id="setup"><button id="start">Start a new session</button></p>
+<section id="session" hidden>
+<label for="studentLink">Student link</label>
+<input readonly id="studentLink">
+<button id="copy">Copy student link</button>
+<p>Keep this results link private. The student link can submit practice scores.</p>
+<p id="status" role="status"></p>
+<table><thead><tr><th>Student</th><th>Exercise</th><th>Score</th><th>Time</th></tr></thead><tbody id="results"></tbody></table>
+</section>
+</main>
+<script type="module">
+const el = id => document.getElementById(id);
+const api = "https://headless-pmarqltgvmv-chiispiitas-140b.wix-site-host.com/api/assessment/sarrus";
+const hex = bytes => Array.from(new Uint8Array(bytes), value => value.toString(16).padStart(2, "0")).join("");
+const key = location.hash.slice(1) || localStorage.getItem("ueplv-sarrus-teacher") || "";
+el("start").onclick = () => {
+  if (key && !confirm("Start a new session? Bookmark this page to return to the current results.")) return;
+  location.hash = hex(crypto.getRandomValues(new Uint8Array(32)));
+  location.reload();
+};
+if (/^[a-f0-9]{64}$/.test(key)) {
+  localStorage.setItem("ueplv-sarrus-teacher", key);
+  history.replaceState(null, "", "#" + key);
+  const studentKey = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key)));
+  el("studentLink").value = new URL("./#session=" + studentKey, location.href).href;
+  el("copy").onclick = async () => {
+    try { await navigator.clipboard.writeText(el("studentLink").value); }
+    catch { el("studentLink").select(); }
+  };
+  el("session").hidden = false;
+  async function refresh() {
+    try {
+      const response = await fetch(api, { method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({action:"read",key}) });
+      if (!response.ok) throw new Error();
+      const { records } = await response.json();
+      const rows = records.map(record => {
+        const row = document.createElement("tr");
+        for (const value of [record.title,record.group,record.score + "/" + record.maxScore,
+          new Date(record.submittedAt).toLocaleTimeString()]) row.insertCell().textContent = value;
+        return row;
+      });
+      el("results").replaceChildren(...rows);
+      el("status").textContent = rows.length ? "Latest checked attempts" : "No checked attempts yet.";
+    } catch { el("status").textContent = "Could not refresh results. Retrying…"; }
+    setTimeout(refresh, 4000);
+  }
+  refresh();
+}
+</script>
+</body>
+</html>
