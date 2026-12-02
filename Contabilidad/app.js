@@ -1,5 +1,5 @@
 import * as client from "./client.js";
-import { reports } from "./engine.js";
+import { reports, itemPrice, provisionalType } from "./engine.js";
 import {
   h,
   usd,
@@ -38,7 +38,7 @@ let page = "home",
   ledger = "",
   asOf = day(),
   fromDate = "",
-  resumeForm = "";
+  resumeForm = "", parentDocument = null;
 function toast(msg) {
   const t = document.querySelector("#toast");
   clearTimeout(toastTimer);
@@ -72,6 +72,8 @@ function syncLabel() {
         : "Conectado";
 }
 function setLogin() {
+  clearTimeout(toastTimer);
+  document.querySelector("#toast").hidden = true;
   record = null;
   session = null;
   companyId = "";
@@ -81,13 +83,13 @@ function setLogin() {
   asOf = day();
   fromDate = "";
   app.innerHTML = loginPage;
-  document.title = "Contabilidad · Lev Vigotsky";
+  document.title = "VERÓNICA SOFTWARE CONTABLE";
   history.replaceState(null, "", location.pathname + location.search);
 }
 function shell() {
   const role = session?.user.role === "teacher" ? "Docente" : "Estudiante";
   app.innerHTML =
-    '<a class="skip" href="#content">Saltar al contenido</a><div class="workspace"><aside class="sidebar" id="sidebar"><div class="brand"><img src="../assets/site/school-emblem.webp" alt=""><span>Lev Vigotsky<small>Gestión contable</small></span></div><nav aria-label="Módulos">' +
+    '<a class="skip" href="#content">Saltar al contenido</a><div class="workspace"><aside class="sidebar" id="sidebar"><div class="brand"><img src="./assets/ueplv-owl.png" alt="UEPLV"><span>VERÓNICA<small>SOFTWARE CONTABLE</small></span></div><nav aria-label="Módulos">' +
     groups
       .map(
         ([name, keys]) =>
@@ -95,7 +97,7 @@ function shell() {
           keys
             .map(
               (k) =>
-                '<button data-action="nav" class="nav-link" data-id="' + k + '">' + h(pages[k]) + "</button>",
+                '<button data-action="nav" class="nav-link" data-id="' + k + '"><img alt="" src="./assets/nav/' + k + '.png"><span>' + h(pages[k]) + "</span></button>",
             )
             .join(""),
       )
@@ -110,7 +112,7 @@ function shell() {
     session.companies
       .map((c) => opt(c.id, c.id === companyId ? selectedLabel() : c.name, companyId))
       .join("") +
-    '</select></label><div class="header-tools"><button class="global-search" type="button" data-action="search" title="Buscar en la empresa (Ctrl+K)">Buscar <kbd>Ctrl K</kbd></button><span class="sync" role="status">' +
+    '</select></label><div class="header-tools"><button class="global-search" type="button" data-action="search" aria-label="Buscar en la empresa" title="Buscar en la empresa"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></button><span class="sync" role="status">' +
     h(syncLabel()) +
     '</span></div></header><div class="content" id="content" tabindex="-1"></div></main></div>';
   render();
@@ -149,7 +151,7 @@ function render() {
       companyLabel: selectedLabel(),
       readOnly: readOnly(),
     });
-  document.title = pages[page] + " · Contabilidad Lev Vigotsky";
+  document.title = pages[page] + " · VERÓNICA SOFTWARE CONTABLE";
   for (const b of document.querySelectorAll(".nav-link")) {
     if (b.dataset.id === page) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");
@@ -224,17 +226,49 @@ function detail(heading, body, buttons = "") {
       (buttons ? '<div class="dialog-actions">' + buttons + "</div>" : ""),
   );
 }
-function openForm(type, id = "") {
+function openForm(type, id = "", mode = "") {
   if (readOnly()) throw new Error("Esta cuenta tiene acceso de consulta.");
   dialog.dataset.kind = type;
-  show(formMarkup(type, record.company, { id }));
+  show(formMarkup(type, record.company, { id, mode }));
   const f = document.querySelector("#commandForm");
   if (!f) return;
-  if (["journal", "sale", "purchase", "quote", "order", "withholding"].includes(type)) {
+  f.dataset.mode = mode;
+  if(mode && ["sale","purchase","quote","request","order"].includes(type)) {
+    for(const line of record.company.documents.find(x=>x.id===id).lines) addLine(f,record.company,line);
+  } else if (["journal", "sale", "purchase", "quote", "request", "order", "withholding"].includes(type)) {
     addLine(f, record.company);
     if (type === "journal") addLine(f, record.company);
   }
   if (type === "reconcile") reconcileLines(f, record.company);
+}
+function newMasterFromDocument(button, type) {
+  const parentKind = dialog.dataset.kind;
+  if (!["sale","purchase","quote","request","order"].includes(parentKind) || !["item","contact"].includes(type)) return;
+  const target = type === "item" ? button.closest(".line-block").querySelector('[name="itemId"]') : dialog.querySelector('[name="contactId"]');
+  const elements = document.createDocumentFragment();
+  elements.append(...dialog.childNodes);
+  parentDocument = {elements,parentKind,target,button,scroll:dialog.scrollTop};
+  openForm(type);
+  if(type==="contact") dialog.querySelector('[name="kind"]').value=["sale","quote"].includes(parentKind)?"customer":"supplier";
+}
+function returnToDocument(createdId) {
+  const {elements,parentKind,target,button,scroll}=parentDocument, childKind=dialog.dataset.kind;
+  parentDocument=null;
+  dialog.replaceChildren(elements);
+  dialog.dataset.kind=parentKind;
+  if(createdId) {
+    const item=childKind==="item";
+    const row=(item?record.company.items:record.company.contacts).find(row=>row.id===createdId);
+    const valid=item || row?.kind==="both" || row?.kind===(["sale","quote"].includes(parentKind)?"customer":"supplier");
+    if(row && valid) {
+      const text=item?row.sku+" · "+row.name:row.name;
+      for(const select of dialog.querySelectorAll(item?'[name="itemId"]':'[name="contactId"]')) select.add(new Option(text,row.id));
+      target.value=row.id;
+      target.dispatchEvent(new Event("change",{bubbles:true}));
+    }
+  }
+  (createdId?target:button).focus({preventScroll:true});
+  dialog.scrollTop=scroll;
 }
 function entryDetail(id) {
   const c = record.company,
@@ -246,6 +280,8 @@ function entryDetail(id) {
       ["Asiento", String(j.number)],
       ["Fecha", humanDate(j.date)],
       ["Concepto", j.memo],
+      ...(j.reference ? [["Referencia", j.reference]] : []),
+      ...(j.source ? [["Fuente", j.source]] : []),
       ...(j.reversedBy ? [["Reversado", humanDate(j.reversedOn)]] : []),
     ]) +
     table(
@@ -281,6 +317,7 @@ function documentDetail(id) {
           paid: "Liquidado",
           partial: "Parcial",
           open: "Abierto",
+          receiving: "Recepción parcial",
           converted: "Convertido",
           void: "Anulado",
         }[d.status] || d.status,
@@ -307,6 +344,9 @@ function documentDetail(id) {
       .map(([k, v]) => "<div><span>" + h(k) + "</span><strong>" + usd(v) + "</strong></div>")
       .join("") +
     "</div>";
+  if(d.seller||d.shipTo||d.terms||d.reference) body += info([["Vendedor",d.seller],["Entrega",d.shipTo],["Condiciones",d.terms],["Referencia",d.reference]]);
+  if(d.originId) body += btn("Ver documento de origen","document",d.originId);
+  if(d.type==="order") for(const receipt of c.documents.filter(x=>x.originId===id&&x.type==="purchase")) body+=btn("Recepción "+receipt.number,"document",receipt.id);
   if (d.memo) body += "<p>" + h(d.memo) + "</p>";
   if (d.type === "purchase" && d.accessKey) {
     body +=
@@ -338,15 +378,21 @@ function documentDetail(id) {
         ]),
       );
   const actions = [
-    d.type === "sale" ? btn("Comprobante electrónico", "export-sri", d.id) : "",
+    !readOnly() && d.type==="sale" && !d.auxiliary && d.status!=="void" ? btn("Guía de remisión","transport-guides",d.id) : "",
+    d.type === "sale" && !d.auxiliary ? btn("Comprobante electrónico", "export-sri", d.id) : "",
+    d.tillId ? btn("Ver ticket","print-ticket",id) : "",
     isInvoice ? btn("Ver asiento", "entry", d.id) : "",
     !readOnly() && open ? btn(d.type === "sale" ? "Registrar cobro" : "Registrar pago", "settle", d.id) : "",
     !readOnly() && open ? btn("Retención", "withhold", d.id) : "",
-    !readOnly() && !isInvoice && d.status === "open" ? btn("Convertir en factura", "convert", d.id) : "",
-    d.convertedTo ? btn("Ver factura", "document", d.convertedTo) : "",
-    btn("Imprimir", "print"),
+    !readOnly() && d.type==="order" && ["open","receiving"].includes(d.status) ? btn("Recibir mercadería","commerce-receive",d.id) : "",
+    !readOnly() && ["quote","request"].includes(d.type) && d.status==="open" ? btn(d.type==="request"?"Convertir en orden de compra":"Convertir en factura","convert",d.id) : "",
+    !readOnly() && !d.auxiliary ? btn("Duplicar","copy-document",d.id) : "",
+    !readOnly() && provisionalType(d.type) && d.status==="open" ? btn("Modificar","edit-document",d.id) + btn("Anular documento","commerce-cancel",d.id) : "",
+    !readOnly() && isInvoice && !d.auxiliary && d.status!=="void" ? btn("Anular movimiento contable","reverse",d.id) : "",
+    d.convertedTo ? btn("Ver documento generado", "document", d.convertedTo) : "",
+    btn("Ver documento / PDF", "print-document", d.id),
   ].join("");
-  detail(docTypes[d.type] + " · " + d.number, body, actions);
+  detail((d.auxiliary ? "Débito de cartera" : docTypes[d.type]) + " · " + d.number, body, actions);
 }
 function dataDetail(type, id) {
   const c = record.company;
@@ -361,7 +407,8 @@ function dataDetail(type, id) {
         ["Relación", contactTypes[x.kind]],
         ["Dirección", x.address],
         ["Correo", x.email],
-        ["Teléfono", x.phone],
+        ["Teléfono", x.phone],["Código",x.code],["Grupo",x.category],["Vendedor",x.seller],
+        ["Condiciones",x.terms],["Nivel de precio",x.priceLevel||1],["Estado",x.archived?"Archivado":"Activo"],
       ]) +
         table(
           ["Fecha", "Documento", "#Total", "Estado"],
@@ -373,7 +420,7 @@ function dataDetail(type, id) {
           ]),
           "Sin documentos asociados.",
         ),
-      readOnly() ? "" : btn("Editar contacto", "edit-contact", id),
+      readOnly() ? "" : btn("Editar contacto", "edit-contact", id) + btn(x.archived?"Reactivar":"Archivar","commerce-contact",id),
     );
   } else {
     const x = c.items.find((a) => a.id === id);
@@ -383,7 +430,10 @@ function dataDetail(type, id) {
       x.name,
       info([
         ["Código", x.sku],
-        ["Clase", x.kind === "stock" ? "Producto" : "Servicio"],
+        ["Clase", x.kind === "stock" ? "Producto" : "Servicio"],["Estado",x.archived?"Archivado":"Activo"],
+        ["Categoría",x.category],["Proveedor preferido",x.supplierId?contactName(c,x.supplierId):""],
+        ["Mínimo",String(x.minimum||0)],["Caducidad",x.expires?humanDate(x.expires):""],["Notas",x.note],
+        ...[2,3,4].map(i=>["Precio "+i,x["price"+i]==null?"—":qty(x["price"+i])+" USD"]),
         ["Precio sin IVA", qty(x.price) + " USD"],
         ["Tarifa IVA", qty(x.taxRate) + " %"],
         ...(balance
@@ -396,7 +446,7 @@ function dataDetail(type, id) {
       ]),
       readOnly()
         ? ""
-        : btn("Editar artículo", "edit-item", id) +
+        : btn("Editar artículo", "edit-item", id) + btn(x.archived?"Reactivar":"Archivar","commerce-item",id) +
             (x.kind === "stock" ? btn("Ajustar existencias", "adjust", id) : ""),
     );
   }
@@ -481,6 +531,17 @@ async function handle(a) {
       if (open) document.querySelector(".nav-link[aria-current=page]")?.focus();
       break;
     }
+    case "treasury": {
+      const {openTreasury}=await import("./tesoreria.js");
+      await openTreasury({company:c,companyId,save,readOnly:readOnly(),kind:id});
+      break;
+    }
+    case "catalog-import": {
+      if (readOnly()) throw new Error("Esta cuenta tiene acceso de consulta.");
+      const {openCatalogImport} = await import("./migration.js");
+      openCatalogImport({company:c,detail,save,close,toast});
+      break;
+    }
     case "search":
       quickSearch();
       break;
@@ -488,12 +549,16 @@ async function handle(a) {
       close();
       nav(id);
       break;
+    case "inventory-purchases":
+      nav("purchase",id);
+      break;
     case "tab":
       tab = id;
       render();
       break;
     case "close":
-      close();
+      if (parentDocument) returnToDocument();
+      else close();
       break;
     case "logout":
       busy = true;
@@ -511,6 +576,9 @@ async function handle(a) {
     case "prerequisite":
       resumeForm = dialog.dataset.kind || "";
       openForm(id);
+      break;
+    case "inline-master":
+      newMasterFromDocument(a,id);
       break;
     case "add-line":
       addLine(document.querySelector("#commandForm"), c);
@@ -533,6 +601,26 @@ async function handle(a) {
     case "contact-detail":
       dataDetail("contact", id);
       break;
+    case "edit-document":
+    case "copy-document": {
+      const doc=c.documents.find(x=>x.id===id);
+      if(doc) openForm(doc.type,id,action==="edit-document"?"edit":"copy");
+      break;
+    }
+    case "commerce-batch":
+    case "commerce-receive":
+    case "commerce-cancel":
+    case "commerce-contact":
+    case "commerce-item":
+    case "commerce-report":
+    case "import-lines": {
+      const mod=await import("./commerce.js");
+      await mod.openCommerce({action,id,company:c,readOnly:readOnly(),save,refresh:()=> {
+        if(["commerce-contact","commerce-item"].includes(action)) dataDetail(action.slice(9),id);
+        else if(id && ["commerce-receive","commerce-cancel"].includes(action))documentDetail(id);
+      }, form:document.querySelector("#commandForm")});
+      break;
+    }
     case "edit-item":
       openForm("item", id);
       break;
@@ -557,6 +645,34 @@ async function handle(a) {
       ledger = id;
       nav("reports", "ledger");
       break;
+    case "transport-guides":
+    case "void-guide": {
+      const {openGuides}=await import("./guides.js");
+      openGuides({company:c,save,readOnly:readOnly(),documentId:action==="transport-guides"?id:"",create:action==="transport-guides",voidId:action==="void-guide"?id:""});
+      break;
+    }
+    case "print-guide": {
+      const guide=(c.transportGuides||[]).find(g=>g.id===id);
+      if(guide){const {openPrintPreview}=await import("./documents.js");openPrintPreview({kind:"transport",title:"Guía de remisión",number:guide.number,guide,logo:c.logo});}
+      break;
+    }
+    case "print-document": {
+      const doc = c.documents.find(row => row.id === id);
+      if (doc) {const {commercialPrintData,openPrintPreview} = await import("./documents.js");openPrintPreview(commercialPrintData(c,doc));}
+      break;
+    }
+    case "print-receipt": {
+      const payment = c.payments.find(row => row.id === id);
+      if (payment) {const {receiptPrintData,openPrintPreview} = await import("./documents.js");openPrintPreview(receiptPrintData(c,payment));}
+      break;
+    }
+    case "open-ride-xml": {
+      const {openAuthorizedFile} = await import("./documents.js");openAuthorizedFile(c);break;
+    }
+    case "company-logo": {
+      if (!readOnly()) {const {openCompanyLogo}=await import("./logo.js");openCompanyLogo(c,save);}
+      break;
+    }
     case "print":
       window.print();
       break;
@@ -566,6 +682,10 @@ async function handle(a) {
         await mod.openAdjustments({ company: c, save, kind: id, readOnly: readOnly() });
       }
       break;
+    case "print-ticket":
+    case "print-till": {
+      const {openRegisterPrint}=await import("./pos.js");openRegisterPrint(c,id,action==="print-till");break;
+    }
     case "pos":
       if (!readOnly()) {
         const mod = await import("./pos.js");
@@ -576,7 +696,7 @@ async function handle(a) {
       const doc = c.documents.find((x) => x.id === id);
       if (doc?.type === "sale") {
         const mod = await import("./sri-export.js");
-        await mod.openFiscalExport(doc, { companyId, readOnly: readOnly() || doc.status === "void" });
+        await mod.openFiscalExport(doc, { companyId, logo:c.logo, readOnly: readOnly() || doc.status === "void" });
       }
       break;
     }
@@ -714,7 +834,9 @@ document.addEventListener("submit", async (e) => {
         form.dataset.commandId = crypto.randomUUID();
       }
       await save({ ...command, id: form.dataset.commandId });
-      if (resumeForm) {
+      if (parentDocument) {
+        returnToDocument(form.dataset.commandId);
+      } else if (resumeForm) {
         const parent = resumeForm;
         resumeForm = "";
         openForm(parent);
@@ -780,9 +902,21 @@ document.addEventListener("change", (e) => {
     const item = c.items.find((x) => x.id === input.value),
       line = input.closest(".line-block");
     if (item) {
-      line.querySelector('[name="price"]').value = item.price;
+      line.querySelector('[name="price"]').value = itemPrice(item,f.elements.priceLevel?.value || 1);
       line.querySelector('[name="taxRate"]').value = item.taxRate;
     }
+  }
+  if(input.name==="contactId" && f.elements.seller){
+    const who=c.contacts.find(x=>x.id===input.value);
+    if(who) {
+      f.elements.seller.value=who.seller||""; f.elements.shipTo.value=who.address||"";
+      f.elements.terms.value=who.terms||"";
+      if(f.elements.priceLevel) {f.elements.priceLevel.value=String(who.priceLevel||1); f.elements.priceLevel.dispatchEvent(new Event("change",{bubbles:true}));}
+    }
+  }
+  if(input.name==="priceLevel") for(const row of f.querySelectorAll(".line-block")){
+    const it=c.items.find(x=>x.id===row.querySelector('[name="itemId"]')?.value);
+    if(it) row.querySelector('[name="price"]').value=itemPrice(it,input.value);
   }
   if (input.name === "documentId" && f.elements.amount) {
     const d = c.documents.find((x) => x.id === input.value);
@@ -812,11 +946,13 @@ async function refreshSync() {
 }
 dialog.addEventListener("cancel", (e) => {
   if (busy) e.preventDefault();
+  else if (parentDocument) { e.preventDefault(); returnToDocument(); }
 });
 dialog.addEventListener("close", () => {
   openTrigger?.focus?.();
   openTrigger = null;
   resumeForm = "";
+  parentDocument = null;
   if (waitingForSync) {
     waitingForSync = false;
     setTimeout(refreshSync, 0);

@@ -61,3 +61,22 @@ test('incorrect login attempts share a bounded time window for unknown identifie
   for(let i=0;i<8;i++) await assert.rejects(dispatch(db,{action:'login',identifier:'0000000000',password:'no'},null,1000),{status:401});
   await assert.rejects(dispatch(db,{action:'login',identifier:'0000000000',password:'no'},null,1000),{status:429});
 });
+
+test('el historial respeta el acceso a la empresa y conserva el corte entre páginas',async()=>{
+  const {db,login}=setup();
+  for(const id of ['first','second'])await db.insert('AccountingCompanies',{_id:id,title:id,profile:{name:id}});
+  const student=await login('0000000001','student'),teacher=await login('0000000000001','teacher');
+  const read=(token,extra={})=>dispatch(db,{action:'ledgerEvents',companyId:'first',...extra},token,1000);
+  const write=i=>dispatch(db,{action:'save',revision:i-1,companyId:'first',command:{type:'profile',id:'row'+i,data:{name:'Perfil '+i}}},student.token,1000);
+  assert.equal((await read(student.token)).revision,0);
+  for(let i=1;i<=18;i++)await write(i);
+  const first=await read(teacher.token);
+  assert.equal(first.revision,18);assert.equal(first.events.length,16);
+  assert.deepEqual(Object.keys(first.events[0]).sort(),['command','postedAt','revision']);
+  await write(19);
+  const last=await read(teacher.token,{after:16,through:18});
+  assert.deepEqual(last.events.map(r=>r.revision),[17,18]);
+  assert.equal(last.profile.name,'first');
+  await assert.rejects(read(student.token,{companyId:'second'}),{status:403});
+  await assert.rejects(read(student.token,{after:-1}),{status:400});
+});

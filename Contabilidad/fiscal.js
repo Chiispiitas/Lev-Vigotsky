@@ -26,7 +26,7 @@ const statuses = {
 
 export function openFiscalDialog(
   doc,
-  { companyId, readOnly },
+  { companyId, readOnly, logo },
   generate,
   payments,
   buyerTypes,
@@ -56,7 +56,7 @@ export function openFiscalDialog(
     ? ""
     : '<form data-prepare><details open><summary>Preparar y firmar factura</summary><p>Factura nacional con IVA, régimen general.</p><div class="form-grid">' +
       selectFields +
-      '</div><p class="actions"><button type="submit" value="export" class="secondary">Descargar XML sin firma</button></p><div class="form-grid">' +
+      '</div><p class="actions"><button type="submit" value="preview" class="secondary">Vista previa del RIDE</button><button type="submit" value="export" class="secondary">Descargar XML sin firma</button></p><div class="form-grid">' +
       field(
         "certificate",
         "Certificado de firma",
@@ -91,7 +91,7 @@ export function openFiscalDialog(
     (readOnly
       ? ""
       : '<button type="button" class="secondary" data-query>Consultar al SRI</button>') +
-    '<button type="button" hidden class="secondary" data-download>Descargar autorización</button></p><p hidden data-official><a href="https://srienlinea.sri.gob.ec/comprobantes-electronicos-internet/publico/validezComprobantes.jsf" target="_blank" rel="noopener noreferrer">Verificar en el portal del SRI</a></p></section><p role="alert" hidden></p></div>';
+    '<button type="button" hidden class="secondary" data-ride>Ver RIDE / PDF</button><button type="button" hidden class="secondary" data-download>Descargar autorización</button></p><p hidden data-official><a href="https://srienlinea.sri.gob.ec/comprobantes-electronicos-internet/publico/validezComprobantes.jsf" target="_blank" rel="noopener noreferrer">Verificar en el portal del SRI</a></p></section><p role="alert" hidden></p></div>';
   document.body.append(dialog);
   dialog.showModal();
   let signed = "",
@@ -155,11 +155,13 @@ export function openFiscalDialog(
     ]
       .filter(Boolean)
       .join(" · ");
+    find("[data-ride]").hidden = !(result.status === "AUTORIZADO" && result.authorizationXml);
     find("[data-download]").hidden = !(
       result.status === "AUTORIZADO" && result.authorizationXml
     );
   }
   function clear() {
+    find("[data-ride]").hidden = true;
     signed = "";
     receipt = null;
     setReady("");
@@ -183,6 +185,10 @@ export function openFiscalDialog(
         "application/xml",
       );
   };
+  find("[data-ride]").onclick = run(async () => {
+    const {fiscalPrintData,openPrintPreview}=await import("./documents.js");
+    if(receipt?.status==="AUTORIZADO" && receipt.authorizationXml)openPrintPreview(fiscalPrintData(receipt.authorizationXml),logo);
+  });
   if (readOnly) return;
   find("[data-query]").onclick = run(async () =>
     show(
@@ -193,6 +199,11 @@ export function openFiscalDialog(
     values.environment = environment.value;
     values.zeroCodes = doc.lines.map((_, i) => values["zero" + i]);
     const { key, xml } = await generate(doc, values);
+    if (event.submitter?.value === "preview") {
+      const {fiscalPrintData,openPrintPreview}=await import("./documents.js");
+      openPrintPreview(fiscalPrintData(xml,true),logo);
+      return;
+    }
     if (event.submitter?.value !== "sign") {
       download(key + ".xml", xml, "application/xml");
       return;

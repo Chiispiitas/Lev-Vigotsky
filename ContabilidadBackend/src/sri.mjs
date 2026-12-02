@@ -119,7 +119,7 @@ async function history(db,scope,time) {
 
 export async function fiscalOperation(db,company,companyId,body,time,request=fetch) {
   const {environment,documentId,action} = body;
-  const doc = company.documents.find(d=>d.id === documentId && d.type === 'sale');
+  const doc = company.documents.find(d=>d.id === documentId && d.type === 'sale' && !d.auxiliary);
   if (!doc) throw new RequestError(404,'No se encontró la venta.');
   const accessKey = await invoiceKey(doc,environment), scope = (await hash(companyId+':'+accessKey)).slice(0,32);
   const base = {documentId,environment,accessKey};

@@ -22,20 +22,23 @@ import {
 export const pages = {
   home: "Resumen",
   sale: "Facturación",
+  quote: "Estimados",
   purchase: "Compras",
   inventory: "Inventario",
   ar: "Cuentas por cobrar",
   ap: "Cuentas por pagar",
-  bank: "Caja y bancos",
-  journal: "Libro diario",
+  bank: "Cuentas corrientes",
+  pos: "Punto de venta",
+  guide: "Guías de remisión",
+  journal: "Contabilidad",
   reports: "Informes",
-  directory: "Directorio",
-  settings: "Configuración",
+  directory: "Clientes y proveedores",
+  settings: "Parámetros",
 };
 export const groups = [
   ["", ["home"]],
-  ["Operaciones", ["sale", "purchase", "inventory", "ar", "ap", "bank"]],
-  ["Contabilidad", ["journal", "reports"]],
+  ["Operaciones", ["sale", "quote", "inventory", "purchase", "ar", "ap", "bank", "pos", "guide"]],
+  ["Libros e informes", ["journal", "reports"]],
   ["Administración", ["directory", "settings"]],
 ];
 const sortDate = (xs) => [...xs].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
@@ -79,7 +82,7 @@ const documentTable = (c, docs, empty, includeType = false) =>
       btn(d.number, "document", d.id, "cell-link"),
       h(contactName(c, d.contactId)),
       usd(d.total),
-      d.type === "quote" || d.type === "order" ? "—" : usd(d.balance),
+      ["quote","order","request"].includes(d.type) ? "—" : usd(d.balance),
       tag(d),
     ]),
     empty,
@@ -104,7 +107,7 @@ const paymentsTable = (c, ps) =>
         humanDate(p.date),
         d ? btn(d.number, "document", d.id, "cell-link") : "—",
         h(accountName(c, p.account)),
-        h(p.reference) || "—",
+        btn(p.reference || "Ver recibo", "print-receipt", p.id, "cell-link"),
         usd(p.amount),
         p.reversedBy ? "Reversado" : "Aplicado",
       ];
@@ -161,21 +164,40 @@ export function renderView(state) {
             ))
       );
     }
+    case "pos": {
+      const tills = [...(c.tills || [])].reverse();
+      const open = tills.find(t => t.status === "open");
+      return title("Punto de venta","Operaciones",add(open ? "Registrar venta de mostrador" : "Abrir caja","pos")) +
+        panel("Cajas",table(["Apertura","Cajero","Estado","#Fondo inicial","#Esperado al cierre","#Contado","#Diferencia"],tills.map(t =>
+          [btn(humanDate(t.date),"print-till",t.id,"cell-link"),h(t.cashier||"—"),t.status === "closed" ? "Cerrada" : "Abierta",usd(t.opening),t.status === "closed" ? usd(t.expected) : "—",
+           t.status === "closed" ? usd(t.counted) : "—",t.status === "closed" ? usd(t.variance) : "—"]),"Todavía no hay aperturas de caja.")) +
+        panel("Ventas de mostrador",documentTable(c,c.documents.filter(d => d.tillId),"Todavía no hay ventas de mostrador."));
+    }
+    case "quote": {
+      return title("Estimados","Operaciones",btn("Reportes","commerce-report","estimados") + add("Nueva proforma","form","quote")) +
+        panel("",search("Buscar número o cliente") + documentTable(c,c.documents.filter(d=>d.type==="quote"),"Todavía no hay estimados."));
+    }
+    case "guide":
+      return title(pages.guide,"Operaciones",ops("Nueva guía","transport-guides"))+
+        panel("",search("Buscar guía, placa o transportista")+table(["Fecha","Guía","Transportista","Placa","Destinatarios","Estado",""],
+          sortDate(c.transportGuides||[]).map(g=>[humanDate(g.date),btn(g.number,"print-guide",g.id,"cell-link"),h(g.carrier),h(g.plate),
+            g.recipients.map(r=>h(r.name)).join(", "),g.status==="void"?"Anulada":"Registrada",!readOnly && g.status!=="void"?btn("Anular","void-guide",g.id,"cell-link"):""]),"No hay guías de remisión registradas."));
     case "sale":
     case "purchase": {
       const sale = page === "sale",
         secondary = sale ? "quote" : "order",
-        kind = tab === secondary ? secondary : page;
-      const docs = c.documents.filter((d) => d.type === kind),
+        kind = !sale && tab === "request" ? tab : tab === secondary ? secondary : page;
+      const docs = c.documents.filter((d) => d.type === kind && !d.auxiliary),
         label = docTypes[kind];
       return (
         title(
           pages[page],
           "Operaciones",
-          btn("Notas de crédito", "adjustments", sale ? "sale" : "purchase") +
+          btn("Reportes", "commerce-report", page) + (sale ? ops("Facturas en lote","commerce-batch") : "") +
+          btn("Notas de crédito", "adjustments", sale ? "sale" : "purchase") + btn("Abrir RIDE XML", "open-ride-xml") +
             (sale ? ops("Punto de venta", "pos") : ops("Importar XML", "sri-import")) +
             add(
-              kind === "order" ? "Nueva orden" : kind === "quote" ? "Nueva proforma" : "Nueva factura",
+              kind === "request" ? "Nueva cotización a proveedor" : kind === "order" ? "Nueva orden" : kind === "quote" ? "Nueva proforma" : "Nueva factura",
               "form",
               kind,
             ),
@@ -183,7 +205,7 @@ export function renderView(state) {
         tabs(
           [
             [page, "Facturas"],
-            [secondary, sale ? "Proformas" : "Órdenes de compra"],
+            [secondary, sale ? "Proformas / estimados" : "Órdenes de compra"], ...(!sale?[["request","Cotizaciones a proveedor"]]:[]),
           ],
           kind,
         ) +
@@ -207,7 +229,8 @@ export function renderView(state) {
         title(
           pages[page],
           "Cartera",
-          btn("Estado de cuenta", "portfolio", (isAR ? "sale" : "purchase") + "-statement") +
+          btn("Pagos y débitos", "treasury", isAR ? "ar" : "ap") +
+            btn("Estado de cuenta", "portfolio", (isAR ? "sale" : "purchase") + "-statement") +
             btn("Antigüedad de saldos", "portfolio", (isAR ? "sale" : "purchase") + "-aging") +
             add(isAR ? "Registrar cobro" : "Registrar pago", "form", isAR ? "receipt" : "disbursement"),
         ) +
@@ -243,7 +266,7 @@ export function renderView(state) {
         const s = stock.get(i.id);
         return [
           h(i.sku),
-          btn(i.name, "item-detail", i.id, "cell-link"),
+          btn(i.name + (i.archived ? " · Archivado" : ""), "item-detail", i.id, "cell-link"),
           i.kind === "service" ? "Servicio" : "Producto",
           i.kind === "service" ? "—" : qty(s?.qty),
           usd(i.price),
@@ -255,7 +278,7 @@ export function renderView(state) {
         title(
           pages[page],
           "Operaciones",
-          btn("Etiquetas", "labels") +
+          btn("Reportes","commerce-report","inventory") + btn("Órdenes de compra","inventory-purchases","order") + btn("Cotizaciones a proveedor","inventory-purchases","request") + btn("Etiquetas", "labels") +
             ops("Ajustar existencias", "form", "adjustment") +
             add("Nuevo artículo", "form", "item"),
         ) +
@@ -303,7 +326,8 @@ export function renderView(state) {
         title(
           pages[page],
           "Tesorería",
-          btn("Cheques", "adjustments", "bank") +
+          btn("Cuentas corrientes", "treasury", "bank") +
+            btn("Cheques", "adjustments", "bank") +
             ops("Asiento de caja o banco", "form", "journal") +
             add("Conciliar cuenta", "form", "reconcile"),
         ) +
@@ -344,7 +368,7 @@ export function renderView(state) {
         title(
           pages[page],
           "Contabilidad",
-          add(
+          btn("Operaciones contables","treasury","journal") + add(
             section === "entries" ? "Nuevo asiento" : "Nueva cuenta",
             "form",
             section === "entries" ? "journal" : "account",
@@ -352,7 +376,7 @@ export function renderView(state) {
         ) +
         tabs(
           [
-            ["entries", "Asientos"],
+            ["entries", "Libro diario"],
             ["accounts", "Plan de cuentas"],
           ],
           section,
@@ -364,9 +388,9 @@ export function renderView(state) {
               ? journalTable(c, c.journals)
               : table(
                   ["Código", "Cuenta", "Naturaleza"],
-                  accountList(c).map((a) => [
+                  [...accountList(c),...(c.accountGroups||[]).map(a=>({...a,group:true}))].sort((a,b)=>a.code.localeCompare(b.code,"es",{numeric:true})).map((a) => [
                     h(a.code),
-                    btn(a.name, "ledger", a.code, "cell-link"),
+                    a.group ? "<strong>"+h(a.name)+"</strong>" : btn(a.name, "ledger", a.code, "cell-link"),
                     h(accountTypes[a.type]),
                   ]),
                 )),
@@ -430,16 +454,16 @@ export function renderView(state) {
     }
     case "directory": {
       return (
-        title(pages[page], "Administración", add("Nuevo contacto", "form", "contact")) +
+        title(pages[page], "Administración", btn("Reporte de contactos","commerce-report","directory") + add("Nuevo contacto", "form", "contact")) +
         panel(
           "Clientes y proveedores",
           search("Buscar nombre o identificación") +
             table(
-              ["Nombre o razón social", "Identificación", "Relación"],
+              ["Nombre o razón social", "Identificación", "Relación","Código","Grupo"],
               c.contacts.map((x) => [
-                btn(x.name, "contact-detail", x.id, "cell-link"),
+                btn(x.name+(x.archived ? " · Archivado" : ""), "contact-detail", x.id, "cell-link"),
                 h(x.taxId) || "—",
-                h(contactTypes[x.kind] || x.kind),
+                h(contactTypes[x.kind] || x.kind),h(x.code),h(x.category),
               ]),
               "No hay clientes ni proveedores registrados.",
             ),
@@ -449,7 +473,7 @@ export function renderView(state) {
     case "settings": {
       const p = c.profile || {};
       return (
-        namespace("Administración") +
+        namespace("Administración") + '<div class="actions">' + btn("Utilitarios de la empresa","treasury","settings") + ops("Importar catálogo de Mónica","catalog-import") + '</div>' +
         panel(
           "Datos de la empresa",
           '<div class="panel-body">' +
@@ -462,7 +486,7 @@ export function renderView(state) {
               ["Moneda", "USD"],
             ]) +
             "</div>",
-          ops("Editar empresa", "form", "profile"),
+          ops("Editar empresa", "form", "profile") + ops("Logotipo", "company-logo"),
         ) +
         panel(
           "Período contable",

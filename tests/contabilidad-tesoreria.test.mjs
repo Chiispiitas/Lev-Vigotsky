@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createCompany,applyCommand,reports} from '../Contabilidad/engine.js';
+import {statement,aging} from '../Contabilidad/portfolio.js';
+
+function book() {
+  let state=createCompany({name:'Control local'});
+  return {get s(){return state;},post(type,id,data){state=applyCommand(state,{id,type,data});}};
+}
+const date='2026-09-02', later='2026-09-05', bank='1.1.02';
+for(const type of ['sale','purchase'])test('Débitos, pago múltiple, anticipos y reversos en '+type,()=>{
+  const b=book(),rec=type==='sale',offset=rec?'4.1.02':'5.2.01',control=rec?'1.1.09':'2.1.09';
+  b.post('account','custom',{code:control,name:'Auxiliar vinculado',type:rec?'asset':'liability'});
+  b.post('contact','party',{name:'Tercero',kind:'both',[rec?'arAccount':'apAccount']:control});
+  const common={type,date,contactId:'party'};
+  for(const [key,n] of [['a',18.43],['b',11.57]])b.post('debitMemo',key,{...common,number:key,amount:n,offset,memo:'Transporte'});
+  const totals=()=>reports(b.s)[rec?'receivables':'payables'];
+  const balance=asOf=>statement(b.s,type,'party','',asOf||later).balance;
+  assert.equal(totals(),30);assert.equal(balance(),30);
+  b.post('advance','pre',{...common,date:'2026-09-03',account:bank,amount:20,memo:'Anticipo'});
+  assert.equal(balance(date),30);assert.equal(balance(),10);
+  const snap=b.s, payment={...common,date:later,advanceId:'pre',reference:'Aplicación'};
+  assert.throws(()=>b.post('allocate','over',{...payment,lines:[{documentId:'a',amount:16},{documentId:'b',amount:5}]}),/suficiente/);
+  assert.equal(b.s,snap);
+  b.post('allocate','p', {...payment,lines:[{documentId:'a',amount:16},{documentId:'b',amount:2.01}]});
+  assert.equal(b.s.advances[0].balance,1.99);assert.equal(balance(),10);
+  assert.equal(aging(b.s,type,later).total,11.99);assert.equal(totals(),11.99);
+  b.post('allocate','cash',{...common,date:later,account:bank,reference:'Pago de contado',lines:[{documentId:'a',amount:2.43},{documentId:'b',amount:0.57}]});
+  assert.equal(balance(),7);assert.equal(totals(),8.99);
+  assert.throws(()=>b.post('reverse','blocked',{date:later,journalId:'pre',reason:'Corrección'}),/primero/);
+  b.post('reverse','reverse',{date:later,journalId:'p.2',reason:'Corrección'});
+  assert.equal(b.s.advances[0].balance,4);assert.equal(balance(),7);assert.equal(totals(),11);
+  b.post('subsidiaryClose','lock',{date:later,type});
+  assert.throws(()=>b.post('debitMemo','locked',{...common,amount:4,offset,number:'c',memo:'Cierre'}),/cerrada/);
+  assert.throws(()=>b.post('reverse','rev2',{date:later,journalId:'p.1',reason:'Inválido'}),/cerrada/);
+});
+test('Cheque manual dividido, número siguiente, pago, conciliación y formato',()=>{
+  const b=book();
+  b.post('bankRegister','reg',{account:bank,bank:'Banco',number:'1001',nextNumber:'000015'});
+  b.post('bankCategory','fee',{name:'Comisiones',offset:'5.2.01'});
+  const args={date,account:bank,memo:'Movimiento'};
+  b.post('bankMovement','deposit',{...args,kind:'deposit',lines:[{offset:'3.1.01',amount:100}]});
+  b.post('bankMovement','withdraw',{...args,kind:'withdrawal',lines:[{categoryId:'fee',amount:1}]});
+  b.post('bankMovement','transfer',{...args,kind:'transfer',lines:[{offset:'1.1.01',amount:2}]});
+  const check={...args,kind:'cheque',payee:'Proveedor',lines:[{categoryId:'fee',amount:3.01},{offset:'5.1.01',amount:4.99}]};
+  b.post('bankMovement','check',check);
+  assert.equal(b.s.cheques[0].amount,8);assert.equal(b.s.bankRegisters[0].nextNumber,'000016');
+  assert.throws(()=>b.post('bankMovement','repeat',{...check,number:'000015'}),/única/);
+  b.post('clearCheque','clear',{id:'check',date:later});assert.equal(b.s.cheques[0].clearedOn,later);
+  b.post('reconcile','r',{account:bank,date:later,statementBalance:89,lines:['deposit','withdraw','transfer','check']});
+  assert.throws(()=>b.post('clearCheque','clear2',{id:'check',date:later,clear:false}),/conciliado/);
+  b.post('reverse','rv',{journalId:'check',date:'2026-09-06',reason:'Devuelto'});assert.equal(b.s.cheques[0].reversedBy,'rv');
+  const layout={width:172,height:73,dateX:110,dateY:9,payeeX:20,payeeY:20,amountX:110,amountY:20,wordsX:20,wordsY:32};
+  b.post('chequeLayout','form',layout);assert.deepEqual(b.s.chequeLayout,layout);
+  assert.throws(()=>b.post('chequeLayout','bad',{...layout,amountX:200}),/fuera/);
+});
+test('Inicio de libros, modificación rastreable y protección de cuentas',()=>{
+  const b=book(),lines=[{account:bank,debit:10},{account:'3.1.01',credit:10}];
+  b.post('accountingStart','start',{date});
+  assert.throws(()=>b.post('journal','before',{date:'2026-08-01',memo:'Capital',lines}),/inicio/);
+  b.post('journal','opening',{date,memo:'Capital',source:'Apertura',reference:'01',lines});
+  assert.equal(b.s.journals[0].reference,'01');
+  b.post('editManual','edit',{date:later,journalId:'opening',memo:'Capital corregido',lines:[{account:bank,debit:11},{account:'3.1.01',credit:11}]});
+  assert.equal(b.s.journals[0].reversedBy,'edit.rev');assert.equal(b.s.journals[2].replaces,'opening');
+  assert.equal(reports(b.s).assets,11);assert.equal(reports(b.s,date).assets,10);
+  b.post('account','unused',{name:'Otro banco',code:'1.1.20',type:'asset'});
+  b.post('accountSettings','name',{code:'1.1.20',name:'Otro nombre'});
+  assert.equal(b.s.accounts.at(-1).name,'Otro nombre');
+  b.post('accountSettings','remove',{code:'1.1.20',remove:true});
+  assert.throws(()=>b.post('accountSettings','removeBank',{code:bank,remove:true}),/vinculada/);
+  assert.throws(()=>b.post('accountingStart','newStart',{date:later}),/anteriores/);
+});

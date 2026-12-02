@@ -5,7 +5,7 @@ const findDoc=(s,id)=>s.documents.find(d=>d.id===id);
 const recordButton=(r)=>'<button type="button" class="cell-link" data-record="'+h(r.id)+'">'+h(r.number)+'</button>';
 function chequeStatus(company,c) {
   if(c.reversedBy) return 'Anulado';
-  return company.reconciliations.some(r=>r.account===c.account && r.lines.includes(c.id))?'Conciliado':'En tránsito';
+  return company.reconciliations.some(r=>r.account===c.account && r.lines.includes(c.id))?'Conciliado':c.clearedOn?'Cobrado':'En tránsito';
 }
 export function openAdjustments({company,save,kind,readOnly=false}) {
   const bank=kind==='bank',title=bank?'Registro de cheques':'Notas de crédito de '+(kind==='purchase'?'compras':'ventas');
@@ -43,7 +43,11 @@ export function openAdjustments({company,save,kind,readOnly=false}) {
       table(['Artículo','#Cantidad','#Base','#IVA','#Total'],r.lines.map(l=>[h(l.name),qty(l.qty),usd(l.base),usd(l.tax),usd(l.total)]));
     frame('<h3>'+h(r.number)+' · '+humanDate(r.date)+'</h3>'+items+'<div class="dialog-actions">'+back+
       '<button type="button" class="secondary" data-print>Imprimir</button></div>');
-    dialog.querySelector('[data-print]').onclick=()=>window.print();
+    dialog.querySelector('[data-print]').onclick=async()=>{
+      if(bank){window.print();return;}
+      const {creditPrintData,openPrintPreview}=await import('./documents.js');
+      openPrintPreview(creditPrintData(company,r));
+    };
   }
   function edit() {
     notification='';
@@ -71,16 +75,16 @@ export function openAdjustments({company,save,kind,readOnly=false}) {
         form.elements.amount.value=doc.balance;
         form.querySelector('[data-lines]').textContent=doc.type==='sale'?'Cheque recibido del cliente.':'Cheque emitido al proveedor.';
       } else {
-        form.querySelector('[data-lines]').innerHTML='<h3>Devolución por artículo</h3>'+table(['Artículo','#Disponible','#Cantidad a devolver'],
+        form.querySelector('[data-lines]').innerHTML='<h3>Devolución por artículo</h3>'+table(['Artículo','#Disponible','#Cantidad a devolver',...(doc.type==='sale'?['Reingresar a inventario']:[])],
           returnableLines(company,doc.id).filter(l=>l.remaining>0).map(l=>[h(l.name),qty(l.remaining),
-            '<input aria-label="Cantidad a devolver de '+h(l.name)+'" type="number" min="0" max="'+l.remaining+'" step=".000001" value="0" data-line="'+l.lineIndex+'">']));
+            '<input aria-label="Cantidad a devolver de '+h(l.name)+'" type="number" min="0" max="'+l.remaining+'" step=".000001" value="0" data-line="'+l.lineIndex+'">',...(doc.type==='sale'?[doc.lines[l.lineIndex].kind==='stock'?'<input type="checkbox" aria-label="Reingresar '+h(l.name)+'" data-restock="'+l.lineIndex+'" checked>':'—']:[])]));
       }
       preview();
     }
     function read() {
       const data=Object.fromEntries(new FormData(form));
       if(!bank) data.lines=Array.from(form.querySelectorAll('[data-line]')).filter(input=>Number(input.value)>0)
-        .map(input=>({lineIndex:Number(input.dataset.line),qty:input.value}));
+        .map(input=>({lineIndex:Number(input.dataset.line),qty:input.value,restock:form.querySelector('[data-restock="'+input.dataset.line+'"]')?.checked??true}));
       return {type:bank?'cheque':'creditNote',data};
     }
     function preview() {

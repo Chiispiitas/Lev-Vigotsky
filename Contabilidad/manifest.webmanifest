@@ -1,15 +1,23 @@
 {
   "id": "./",
-  "name": "Contabilidad · Lev Vigotsky",
-  "short_name": "Contabilidad",
+  "name": "VERÓNICA SOFTWARE CONTABLE",
+  "short_name": "VERÓNICA",
   "icons": [
-    { "src": "./assets/contabilidad-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "./assets/contabilidad.png", "sizes": "512x512", "type": "image/png" }
+    {
+      "src": "./assets/veronica-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./assets/veronica-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
   ],
   "lang": "es-EC",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f4f6f8",
-  "theme_color": "#172c4e"
+  "background_color": "#fafaf6",
+  "theme_color": "#203d35"
 }

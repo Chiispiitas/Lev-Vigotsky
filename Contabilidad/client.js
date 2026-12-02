@@ -327,3 +327,19 @@ export async function fiscalRequest(
     );
   return request(action, { ...extra, companyId, documentId, environment });
 }
+
+export async function ledgerArchive(companyId) {
+  checkCompany(companyId);
+  let revision,profile;
+  const events=[];
+  do {
+    const page=await request('ledgerEvents',{companyId,after:events.length,through:revision});
+    revision=page.revision;profile=page.profile;
+    for(const event of page.events){
+      if(event.revision!==events.length+1)throw new Error('El historial está incompleto.');
+      events.push(event);
+    }
+    if(!page.events.length && events.length<revision)throw new Error('El historial está incompleto.');
+  } while(events.length<revision);
+  return {format:'VERONICA-libros-v1',companyId,profile,revision,events};
+}

@@ -68,7 +68,7 @@ const emptyBases = () => ({
 const isPeriod = (d, p) => d?.slice(0, 7) === p;
 const periodDocs = (s, p) =>
   s.documents.filter(
-    (d) => ["purchase", "sale"].includes(d.type) && isPeriod(d.date, p),
+    (d) => !d.auxiliary && ["purchase", "sale"].includes(d.type) && isPeriod(d.date, p),
   );
 const branches = (s) =>
   String(s || "")

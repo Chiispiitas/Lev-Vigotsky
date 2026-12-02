@@ -11,7 +11,7 @@ import {
   docTypes,
   contactName,
 } from "./presentation.js";
-import { cashAccounts } from "./engine.js";
+import { cashAccounts, initialAccounts } from "./engine.js";
 
 const actionTitles = {
   profile: "Datos de la empresa",
@@ -88,14 +88,14 @@ const accountOptions = (accounts, selected) =>
 const moneyAccount = (a) => cashAccounts.includes(a.code) || a.cashAccount;
 const blankLines = '<div id="lines"></div>' + btn("Agregar línea", "add-line");
 const docNumber = (c, type) => {
-  const prefix = { sale: "FV", quote: "PF", order: "OC" }[type];
+  const prefix = { sale: "FV", quote: "PF", order: "OC", request: "CP" }[type];
   if (!prefix) return "";
   let n = 1;
   const all = new Set(c.documents.filter((d) => d.type === type).map((d) => d.number));
   while (all.has(prefix + "-" + String(n).padStart(6, "0"))) n++;
   return prefix + "-" + String(n).padStart(6, "0");
 };
-const transactionTypes = ["sale", "purchase", "quote", "order"];
+const transactionTypes = ["sale", "purchase", "quote", "order", "request"];
 export function formMarkup(type, c, context = {}) {
   const id = context.id || "",
     p =
@@ -109,6 +109,11 @@ export function formMarkup(type, c, context = {}) {
   const doc = c.documents.find((x) => x.id === id),
     outgoing = type === "sale" || type === "quote";
   const cash = c.accounts.filter(moneyAccount);
+  const source = context.mode ? doc : null;
+  const link = (name, label, nature) => select(name, label,
+    opt("default", "Cuenta general", p[name] || "default") +
+    accountOptions(c.accounts.filter(a => a.type === nature && !a.cashAccount && !initialAccounts.some(k => k.code === a.code)), p[name]));
+  const optionalText = (name, label, max = 100) => input(name,label,p[name] || "",'maxlength="'+max+'"');
   let content = "",
     requires = [];
   if (type === "profile" || type === "contact") {
@@ -125,6 +130,11 @@ export function formMarkup(type, c, context = {}) {
         input("email", "Correo electrónico", p.email || "", 'type="email" maxlength="150"') +
         input("address", "Dirección", p.address || "", 'maxlength="250"'),
     );
+    if (type === "contact") content += fieldset("Condiciones comerciales", grid(
+      optionalText("code","Código",40) + optionalText("category","Grupo") +
+      optionalText("seller","Vendedor") + optionalText("terms","Condiciones de pago",150) +
+      select("priceLevel","Nivel de precio", values({1:"Precio 1",2:"Precio 2",3:"Precio 3",4:"Precio 4"},p.priceLevel || 1)) +
+      link("arAccount","Cuenta por cobrar","asset") + link("apAccount","Cuenta por pagar","liability")));
   } else if (type === "item") {
     content = grid(
       input("sku", "Código del artículo", p.sku || "", 'required maxlength="60"') +
@@ -137,6 +147,14 @@ export function formMarkup(type, c, context = {}) {
         numeric("price", "Precio unitario sin IVA", p.price ?? "", "0.000001") +
         numeric("taxRate", "Tarifa de IVA (%)", p.taxRate ?? ""),
     );
+    content += fieldset("Catálogo y precios",grid(
+      optionalText("category","Categoría") +
+      select("supplierId","Proveedor preferido",opt("default","Sin proveedor preferido",p.supplierId||"default") + c.contacts.filter(x=>x.kind!=="customer"&&!x.archived).map(x=>opt(x.id,x.name,p.supplierId)).join("")) +
+      numeric("minimum","Existencia mínima",p.minimum??0,"0.000001") +
+      input("expires","Fecha de caducidad",p.expires||"",'type="date"') +
+      [2,3,4].map(i=>numeric("price"+i,"Precio "+i+" sin IVA",p["price"+i]??"","0.000001","0",false)).join("") +
+      memo("note","Notas del artículo",p.note))) +
+      fieldset("Enlace contable",grid(link("stockAccount","Inventario","asset") + link("incomeAccount","Ventas","income") + link("expenseAccount","Costo o gasto","expense")));
   } else if (type === "account") {
     content = grid(
       input("code", "Código", "", 'required maxlength="40" pattern="[0-9]+(\\.[0-9]+)*"') +
@@ -146,28 +164,34 @@ export function formMarkup(type, c, context = {}) {
     );
   } else if (transactionTypes.includes(type)) {
     const contacts = c.contacts.filter(
-      (x) => x.kind === "both" || x.kind === (outgoing ? "customer" : "supplier"),
+      (x) => !x.archived && (x.kind === "both" || x.kind === (outgoing ? "customer" : "supplier")),
     );
     if (!contacts.length)
       requires.push([outgoing ? "Registrar un cliente" : "Registrar un proveedor", "contact"]);
-    if (!c.items.length) requires.push(["Registrar un artículo o servicio", "item"]);
+    if (!c.items.some(x => !x.archived)) requires.push(["Registrar un artículo o servicio", "item"]);
     content =
       grid(
         select(
           "contactId",
           outgoing ? "Cliente" : "Proveedor",
-          choose("Seleccione un contacto") + contacts.map((x) => opt(x.id, x.name)).join(""),
+          choose("Seleccione un contacto") + contacts.map((x) => opt(x.id, x.name, source?.contactId)).join(""),
         ) +
           input(
             "number",
             type === "purchase" ? "Número del comprobante" : "Número del documento",
-            docNumber(c, type),
+            context.mode === "edit" ? source.number : docNumber(c, type),
             'required maxlength="70"',
           ) +
-          dateInput() +
-          dateInput("", "Vencimiento", "dueDate").replace(" required", "") +
-          memo("memo", "Observación"),
-      ) + fieldset("Detalle", blankLines + '<div id="lineSummary" class="totals" aria-live="polite"></div>');
+          dateInput(context.mode === "edit" ? source.date : day()) +
+          dateInput(context.mode === "edit" ? source.dueDate : "", "Vencimiento", "dueDate").replace(" required", "") +
+          input("seller","Vendedor",source?.seller||"",'maxlength="100"') +
+          input("shipTo","Dirección de entrega",source?.shipTo||"",'maxlength="250"') +
+          input("reference","Referencia / pedido",source?.reference||"",'maxlength="100"') +
+          input("terms","Condiciones de pago",source?.terms||"",'maxlength="150"') +
+          (outgoing ? select("priceLevel","Nivel de precio",values({1:"Precio 1",2:"Precio 2",3:"Precio 3",4:"Precio 4"},source?.priceLevel||1)) : "") +
+          memo("memo", "Observación", source?.memo),
+      ) + btn(outgoing ? "Nuevo cliente" : "Nuevo proveedor","inline-master","contact","text-btn") +
+        fieldset("Detalle", blankLines + btn("Importar líneas","import-lines") + '<div id="lineSummary" class="totals" aria-live="polite"></div>');
   } else if (isoName(type) === "payment" || type === "withholding") {
     const docs = c.documents.filter(
       (d) =>
@@ -198,7 +222,7 @@ export function formMarkup(type, c, context = {}) {
       ) + (type === "withholding" ? fieldset("Impuestos retenidos", blankLines) : "");
   } else if (type === "journal") {
     content =
-      grid(dateInput() + memo("memo", "Concepto", "", true)) +
+      grid(dateInput() + input("reference", "Referencia", "", 'maxlength="100"') + input("source", "Fuente", "", 'maxlength="100"') + memo("memo", "Concepto", "", true)) +
       fieldset(
         "Detalle del asiento",
         blankLines + '<div id="lineSummary" class="totals" aria-live="polite"></div>',
@@ -229,8 +253,8 @@ export function formMarkup(type, c, context = {}) {
     content = grid(
       input(
         "number",
-        "Número de la nueva factura",
-        docNumber(c, doc?.type === "quote" ? "sale" : "purchase"),
+        doc?.type === "request" ? "Número de la orden de compra" : "Número de la nueva factura",
+        docNumber(c, doc?.type === "request" ? "order" : doc?.type === "quote" ? "sale" : "purchase"),
         'required maxlength="70"',
       ) +
         dateInput() +
@@ -300,14 +324,14 @@ export function formMarkup(type, c, context = {}) {
       "</button></div></form>";
   return (
     '<div class="dialog-head"><h2 id="dialogTitle">' +
-    h(actionTitles[type] || type) +
+    h((context.mode==="edit"?"Modificar · ":context.mode==="copy"?"Duplicar · ":"") + (type==="convert" && doc?.type==="request" ? "Convertir en orden de compra" : actionTitles[type] || type)) +
     "</h2>" +
     btn("Cerrar", "close", "", "text-btn") +
     "</div>" +
     body
   );
 }
-export function addLine(form, c) {
+export function addLine(form, c, initial) {
   const type = form.dataset.type,
     container = form.querySelector("#lines");
   if (!container) return;
@@ -342,12 +366,13 @@ export function addLine(form, c) {
   } else {
     el.innerHTML =
       '<div class="line-head"><strong>Artículo o servicio</strong>' +
+      btn("Nuevo artículo","inline-master","item","text-btn") +
       del +
       "</div>" +
       select(
         "itemId",
         "Artículo",
-        choose("Seleccione un artículo") + c.items.map((i) => opt(i.id, i.sku + " · " + i.name)).join(""),
+        choose("Seleccione un artículo") + c.items.filter(i=>!i.archived).map((i) => opt(i.id, i.sku + " · " + i.name)).join(""),
       ) +
       '<div class="line-fields">' +
       numeric("qty", "Cantidad", "1", ".000001", ".000001") +
@@ -355,6 +380,10 @@ export function addLine(form, c) {
       numeric("discount", "Descuento USD", "0") +
       numeric("taxRate", "IVA (%)", "") +
       "</div>";
+  }
+  if(initial) for (const name of ["itemId","qty","price","discount","taxRate"]) {
+    const field = el.querySelector('[name="'+name+'"]');
+    if (field && initial[name] != null) field.value = initial[name];
   }
   container.append(el);
   refreshTotals(form, c);
@@ -450,6 +479,10 @@ export function formCommand(form) {
   if (type === "contact" || type === "item") {
     if (id) data.id = id;
   }
+  for (const key of ["stockAccount","incomeAccount","expenseAccount","arAccount","apAccount","supplierId"]) {
+    if(data[key]==="default") data[key]="";
+  }
+  if (form.dataset.mode==="edit") return {type:"reviseDraft", data:{...data,documentId:id}};
   if (type === "account") data.cashAccount = fd.has("cashAccount");
   if (type === "adjustment") data.opening = fd.has("opening");
   if (type === "reverse") data.journalId = id;

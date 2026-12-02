@@ -176,12 +176,20 @@ export async function dispatch(db, body, token, time = Date.now()) {
     return checkSriServices();
   }
   const fiscal = ['sriReceipt','sriSubmit','sriStatus'].includes(body.action);
-  if (!fiscal && !['load','save'].includes(body.action)) invalid('Operación desconocida.');
+  if (!fiscal && !['load','save','ledgerEvents'].includes(body.action)) invalid('Operación desconocida.');
   if (typeof body.companyId !== 'string' || body.companyId.length > 64 || !body.companyId) invalid('Empresa inválida.');
   if (account.role === 'student' && account.companyId !== body.companyId) forbidden();
   if (['save','sriSubmit','sriStatus'].includes(body.action) && account.companyId !== body.companyId) forbidden();
   const record = await db.get(tables.companies, body.companyId);
   if (!record) throw new RequestError(404, 'Empresa no encontrada.');
+  if (body.action === 'ledgerEvents') {
+    const after=body.after??0;
+    const [last]=await db.list(tables.events,{companyId:record._id},descending('revision'),1);
+    const revision=body.through??(last?.revision||0);
+    if(!Number.isSafeInteger(after)||!Number.isSafeInteger(revision)||after<0||revision<after||revision>(last?.revision||0))invalid('Intervalo del historial inválido.');
+    const rows=await db.list(tables.events,{companyId:record._id,revision:{$gt:after,$lte:revision}},ascending('revision'),16);
+    return {profile:record.profile,revision,events:rows.map(({revision,postedAt,command})=>({revision,postedAt,command}))};
+  }
   if (fiscal) {
     const {company} = await loadCompany(db, record);
     return fiscalOperation(db, company, record._id, body, time);

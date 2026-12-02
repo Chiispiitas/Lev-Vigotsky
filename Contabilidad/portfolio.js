@@ -1,3 +1,4 @@
+import { barcodeSvg } from "./documents.js";
 import { openDocumentsAt } from "./engine.js";
 import {
   h,
@@ -23,30 +24,35 @@ const monetaryTable = (headers, rows, empty) =>
     empty,
   );
 
-export function statement(company, type, contactId, from, to) {
+export function statement(company, type, contactId, from, to, english = false) {
   const invoices = new Map(
     company.documents
       .filter((d) => d.type === type && d.contactId === contactId)
       .map((d) => [d.id, d]),
   );
   const lookups = new Map();
+  const advances = new Map((company.advances || []).filter(a => a.contactId === contactId && a.type === type).map(a => [a.id, a]));
+  for (const a of advances.values()) {
+    lookups.set(a.id, {invoice: {number: a.memo, controlAccount: a.offset}, description: (english ? "Advance " : "Anticipo ") + a.memo});
+  }
   for (const invoice of invoices.values())
     lookups.set(invoice.id, {
       invoice,
-      description: "Factura " + invoice.number,
+      description: (invoice.auxiliary ? (english ? "Debit " : "Débito ") : (english ? "Invoice " : "Factura ")) + invoice.number,
     });
   for (const [records, label] of [
-    [company.payments, type === "sale" ? "Cobro" : "Pago"],
-    [company.withholdings, "Retención"],
-    [company.creditNotes || [], "Nota de crédito"],
+    [company.payments, type === "sale" ? (english ? "Receipt" : "Cobro") : (english ? "Payment" : "Pago")],
+    [company.withholdings, english ? "Withholding" : "Retención"],
+    [company.creditNotes || [], english ? "Credit note" : "Nota de crédito"],
   ]) {
     for (const record of records) {
       const invoice = invoices.get(record.documentId);
       if (!invoice) continue;
       const ref = record.number || record.reference || "";
-      const refund = record.refund ? " · reembolso " + usd(record.refund) : "";
+      const refund = record.refund ? (english ? " · refund " : " · reembolso ") + usd(record.refund) : "";
       lookups.set(record.id, {
         invoice,
+        advanceAccount: advances.get(record.advanceId)?.offset,
         description: [label, ref].filter(Boolean).join(" ") + refund,
       });
     }
@@ -65,7 +71,7 @@ export function statement(company, type, contactId, from, to) {
     const change =
       sign *
       entry.lines
-        .filter((l) => l.account === account)
+        .filter((l) => l.account === (detail.invoice.controlAccount || account) || l.account === detail.advanceAccount)
         .reduce((s, l) => s + norm(l.debit) - norm(l.credit), 0);
     balance += change;
     if (from && entry.date < from) {
@@ -73,7 +79,7 @@ export function statement(company, type, contactId, from, to) {
       continue;
     }
     const description =
-      (entry.sourceType === "reverse" ? "Reverso · " : "") + detail.description;
+      (entry.sourceType === "reverse" ? (english ? "Reversal · " : "Reverso · ") : "") + detail.description;
     rows.push([
       humanDate(entry.date),
       description,
@@ -84,7 +90,7 @@ export function statement(company, type, contactId, from, to) {
     ]);
   }
   return {
-    headers: [
+    headers: english ? ["Date","Description","Document","#Increase","#Decrease","#Balance"] : [
       "Fecha",
       "Movimiento",
       "Factura",
@@ -92,7 +98,7 @@ export function statement(company, type, contactId, from, to) {
       "#Disminución",
       "#Saldo",
     ],
-    rows: [["", "Saldo anterior", "", 0, 0, cash(opening)], ...rows],
+    rows: [["", english ? "Opening balance" : "Saldo anterior", "", 0, 0, cash(opening)], ...rows],
     balance: cash(balance),
   };
 }
@@ -183,7 +189,7 @@ function reportDialog(title) {
 export function openPortfolio({ company, type, mode }) {
   const byAge = mode === "aging",
     title = byAge ? "Antigüedad de saldos" : "Estado de cuenta";
-  const { body } = reportDialog(title);
+  const { dialog, body } = reportDialog(title);
   const invoices = company.documents.filter((d) => d.type === type);
   const ids = new Set(invoices.map((d) => d.contactId));
   const contacts = company.contacts
@@ -215,7 +221,7 @@ export function openPortfolio({ company, type, mode }) {
     (byAge ? "Fecha de corte" : "Hasta") +
     '<input name="to" type="date" required value="' +
     today +
-    '"></label></form>' +
+    '"></label>' + (byAge ? "" : '<label>Idioma<select name="language"><option value="es">Español</option><option value="en">English</option></select></label>') + '</form>' +
     '<div data-report></div><div class="dialog-actions no-print"><button class="secondary" type="button" data-export>Exportar CSV</button><button class="primary" type="button" data-print>Imprimir</button></div>';
   const form = body.querySelector("form"),
     sheet = body.querySelector("[data-report]"),
@@ -232,6 +238,9 @@ export function openPortfolio({ company, type, mode }) {
     if (form.elements.from) form.elements.from.max = to;
     form.elements.to.min = from;
     const valid = form.checkValidity() && (byAge || contactId);
+    const english = form.elements.language?.value === "en";
+    const heading = english ? "Account statement" : title;
+    dialog.querySelector("h2").textContent = heading;
     print.disabled = exporter.disabled = !valid;
     if (!valid) {
       sheet.innerHTML =
@@ -243,17 +252,17 @@ export function openPortfolio({ company, type, mode }) {
       return;
     }
     const meta = [
-      ["Empresa", company.profile.name],
-      [name, nameSelected],
-      ["Cartera", type === "sale" ? "Por cobrar" : "Por pagar"],
+      [english ? "Company" : "Empresa", company.profile.name],
+      [english ? (type === "sale" ? "Customer" : "Supplier") : name, nameSelected],
+      [english ? "Account" : "Cartera", type === "sale" ? (english ? "Receivable" : "Por cobrar") : (english ? "Payable" : "Por pagar")],
       ...(byAge
         ? []
-        : [["Desde", from ? humanDate(from) : "Inicio de operaciones"]]),
-      ["Corte", humanDate(to)],
+        : [[english ? "From" : "Desde", from ? humanDate(from) : (english ? "Opening" : "Inicio de operaciones")]]),
+      [english ? "Through" : "Corte", humanDate(to)],
     ];
     const record = byAge
       ? aging(company, type, to, contactId)
-      : statement(company, type, contactId, from, to);
+      : statement(company, type, contactId, from, to, english);
     const detailHeaders = [
       "Tercero",
       "Factura",
@@ -274,12 +283,12 @@ export function openPortfolio({ company, type, mode }) {
         : "") +
       (byAge
         ? ""
-        : '<div class="totals"><div><span>Saldo al corte</span><strong>' +
+        : '<div class="totals"><div><span>' + (english ? 'Closing balance' : 'Saldo al corte') + '</span><strong>' +
           usd(record.balance) +
           "</strong></div></div>");
     const clean = (labels) => labels.map((s) => s.replace(/^#/, ""));
     csvRows = [
-      [title],
+      [heading],
       ...meta,
       [],
       clean(record.headers),
@@ -348,7 +357,7 @@ export function openShelfLabels(company) {
         usd(cash(cents)) +
         "</b><span>IVA incluido · " +
         h(item.sku) +
-        "</span></article>";
+        "</span>" + barcodeSvg(item.sku) + "</article>";
       labels.push(label.repeat(n));
     }
     print.disabled = !count;

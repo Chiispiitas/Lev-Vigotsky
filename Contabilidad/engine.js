@@ -37,6 +37,7 @@ function dateOnly(value) {
 }
 function postingDate(s,value) {
   const date = dateOnly(value);
+  requireValue(!s.accountingStart || date>=s.accountingStart, "La fecha precede al inicio de contabilidad.");
   requireValue(!s.closedThrough || date > s.closedThrough, 'El período está cerrado.');
   return date;
 }
@@ -141,26 +142,43 @@ function issueCost(s,itemId,qty) {
   requireValue(qty<=stock.qty,'Existencias insuficientes para '+lookup(s.items,itemId).name+'.');
   return ratio(stock.value,qty,stock.qty);
 }
+export function itemPrice(item,level=1) {
+  const tier=Number(level);
+  return tier>=2 && tier<=4 && item['price'+tier]!=null ? item['price'+tier] : item.price;
+}
+export function provisionalType(type) { return ['quote','request','order'].includes(type); }
+function validateLink(s,code,type,fallback) {
+  if(!code || code===fallback)return '';
+  const a=getAccount(s,code);
+  requireValue(a.type===type && !a.cashAccount && !initialAccounts.some(i=>i.code===code),'Seleccione una subcuenta de enlace independiente.');
+  return a.code;
+}
 function docLines(s,data) {
   return rows(data.lines).map(line=>{
     const item=lookup(s.items,line.itemId,'El artículo');
-    const qty=scaled(line.qty,6,'la cantidad',1),price=scaled(line.price??item.price,6,'el precio');
+    requireValue(!item.archived,'El artículo está archivado.');
+    const qty=scaled(line.qty,6,'la cantidad',1),price=scaled(line.price??itemPrice(item,data.priceLevel),6,'el precio');
     const gross=ratio(qty,price,1e10),discount=cents(line.discount??0);
     requireValue(discount<=gross,'El descuento supera el valor de la línea.');
     const base=gross-discount,taxRate=rate(line.taxRate??item.taxRate),tax=ratio(base,taxRate,10000);
     const taxCategory=optional(line.taxCategory,'el código de tarifa IVA',10);
-    return {itemId:item.id,sku:item.sku,name:item.name,kind:item.kind,qty:qty/1e6,price:price/1e6,discount:money(discount),taxCategory,
+    return {itemId:item.id,sku:item.sku,name:item.name,kind:item.kind,incomeAccount:item.incomeAccount||'',expenseAccount:item.expenseAccount||'',stockAccount:item.stockAccount||'',qty:qty/1e6,price:price/1e6,discount:money(discount),taxCategory,
       taxRate:taxRate/100,base:money(base),tax:money(tax),total:money(sum(base,tax))};
   });
 }
 function document(s,type,data,id) {
   const date=postingDate(s,data.date), contact=lookup(s.contacts,data.contactId,'El contacto');
+  if(type==='sale'||type==='purchase')portfolioDate(s,{date,type});
   const number=label(data.number,'el número de documento',70),dueDate=dateOnly(data.dueDate||date);
   requireValue(dueDate>=date,'El vencimiento debe ser igual o posterior a la emisión.');
-  const outgoing=type==='sale'||type==='quote', provisional=type==='quote'||type==='order';
+  const outgoing=type==='sale'||type==='quote', provisional=provisionalType(type);
+  requireValue(!contact.archived,'El contacto está archivado.');
+  requireValue(contact.kind==='both'||contact.kind===(outgoing?'customer':'supplier'),'Seleccione un contacto con la relación comercial adecuada.');
   requireValue(!s.documents.some(d=>d.type===type && (outgoing||d.contactId===contact.id) &&
     d.number.toUpperCase()===number.toUpperCase()), 'Ya existe ese número de documento.');
-  const lines=docLines(s,data);
+  const priceLevel=Number(data.priceLevel||contact.priceLevel||1);
+  requireValue([1,2,3,4].includes(priceLevel),'Nivel de precio inválido.');
+  const lines=docLines(s,{...data,priceLevel:outgoing?priceLevel:1});
   let base=0,tax=0;
   for(const l of lines) {base=sum(base,cents(l.base));tax=sum(tax,cents(l.tax));}
   const total=sum(base,tax);
@@ -173,7 +191,9 @@ function document(s,type,data,id) {
     requireValue(type==='purchase' && /^\d{49}$/.test(accessKey),'La clave de acceso de la compra debe tener 49 dígitos.');
     requireValue(!s.documents.some(d=>d.accessKey===accessKey),'Ya se registró la clave de acceso.');
   }
-  const record={id,type,number,date,dueDate,contactId:contact.id,contactName:contact.name,contactTaxId:contact.taxId,
+  const controlAccount=outgoing?(contact.arAccount||codes.customers):(contact.apAccount||codes.vendors);
+  const record={id,type,number,date,dueDate,priceLevel,terms:optional(data.terms??contact.terms,'las condiciones',150),controlAccount,shipTo:optional(data.shipTo,'la dirección de entrega',250),
+    seller:optional(data.seller??contact.seller,'el vendedor',100),reference:optional(data.reference,'la referencia',100),contactId:contact.id,contactName:contact.name,contactTaxId:contact.taxId,
     contactAddress:contact.address||'',issuer:{...s.profile},accessKey,memo:optional(data.memo,'la descripción',450),
     lines,subtotal:money(base),tax:money(tax),total:money(total),paid:0,withheld:0,balance:provisional?0:money(total),
     status:provisional?'open':'pending'};
@@ -183,26 +203,27 @@ function document(s,type,data,id) {
   for (const l of lines) {
     const qty=scaled(l.qty,6,'la cantidad'), net=cents(l.base),stock=l.kind==='stock';
     if(outgoing) {
-      entries.push({account:stock?codes.sales:codes.services,credit:net});
+      entries.push({account:l.incomeAccount||(stock?codes.sales:codes.services),credit:net});
       if(stock) {
         const cost=issueCost(s,l.itemId,qty);
         l.cost=money(cost);
         stockMove(s,l.itemId,-qty,-cost,date,id,'sale');
-        entries.push({account:codes.cogs,debit:cost},{account:codes.stock,credit:cost});
+        entries.push({account:l.expenseAccount||codes.cogs,debit:cost},{account:l.stockAccount||codes.stock,credit:cost});
       }
     } else {
-      entries.push({account:stock?codes.stock:codes.operating,debit:net});
+      entries.push({account:stock?(l.stockAccount||codes.stock):(l.expenseAccount||codes.operating),debit:net});
       if(stock) stockMove(s,l.itemId,qty,net,date,id,'purchase');
     }
   }
-  if(outgoing) entries.push({account:codes.vatOut,credit:tax},{account:codes.customers,debit:total});
-  else entries.push({account:codes.vatIn,debit:tax},{account:codes.vendors,credit:total});
+  if(outgoing) entries.push({account:codes.vatOut,credit:tax},{account:controlAccount,debit:total});
+  else entries.push({account:codes.vatIn,debit:tax},{account:controlAccount,credit:total});
   post(s,id,date,(outgoing?'Venta ':'Compra ')+number,entries,type);
   return record;
 }
 function openDocument(s,data,date) {
   const doc=lookup(s.documents,data.documentId,'El documento');
   requireValue(['sale','purchase'].includes(doc.type) && doc.status!=='void','Seleccione una compra o venta vigente.');
+  portfolioDate(s,{date,type:doc.type});
   requireValue(date>=doc.date,'La fecha es anterior a la del documento.');
   const linked=[...s.payments,...s.withholdings,...(s.creditNotes||[])].filter(r=>r.documentId===doc.id);
   requireValue(linked.every(r=>date>=(r.reversedOn||r.date)), 'La fecha es anterior al último movimiento del documento.');
@@ -224,7 +245,7 @@ function payment(s,data,id) {
   requireValue(amount>0,'El importe debe ser mayor que cero.');
   const reference=optional(data.reference,'la referencia',120),incoming=doc.type==='sale';
   settle(doc,'paid',amount);
-  const debit=incoming?account.code:codes.vendors,credit=incoming?codes.customers:account.code;
+  const debit=incoming?account.code:(doc.controlAccount||codes.vendors),credit=incoming?(doc.controlAccount||codes.customers):account.code;
   post(s,id,date,(incoming?'Cobro ':'Pago ')+doc.number,[{account:debit,debit:amount},{account:credit,credit:amount}],'payment');
   s.payments.push({id,date,documentId:doc.id,contactId:doc.contactId,amount:money(amount),account:account.code,reference,type:incoming?'receipt':'payment'});
 }
@@ -234,6 +255,7 @@ function withholding(s,data,id) {
   const inbound=doc.type==='sale',entries=[];
   let total=0;
   const lines=rows(data.lines).map(l=>{
+    requireValue(!doc.auxiliary,'Seleccione una factura para registrar una retención.');
     const base=cents(l.base),percent=rate(l.rate),amount=ratio(base,percent,10000);
     requireValue(['iva','renta'].includes(l.kind) && base>0 && amount>0,'Revise el impuesto y la base de retención.');
     const account=l.kind==='iva'?(inbound?codes.withheldVat:codes.vatDue):(inbound?codes.withheldIncome:codes.incomeDue);
@@ -246,7 +268,7 @@ function withholding(s,data,id) {
     requireValue(applied<=cents(ceiling),'La retención excede el importe del impuesto o su base en el documento.');
   }
   settle(doc,'withheld',total);
-  entries.push({account:inbound?codes.customers:codes.vendors,[inbound?'credit':'debit']:total});
+  entries.push({account:doc.controlAccount||(inbound?codes.customers:codes.vendors),[inbound?'credit':'debit']:total});
   post(s,id,date,'Retención '+number,entries,'withholding');
   s.withholdings.push({id,number,date,documentId:doc.id,documentType:doc.type,contactId:doc.contactId,lines,total:money(total)});
 }
@@ -260,27 +282,44 @@ function adjustment(s,data,id) {
   stockMove(s,item.id,qty,qty>0?value:-value,date,id,opening?'opening':'adjustment');
   if(value) {
     const offset=opening?codes.capital:qty>0?codes.adjustmentIncome:codes.adjustmentExpense;
-    post(s,id,date,memo,[{account:codes.stock,[qty>0?'debit':'credit']:value},{account:offset,[qty>0?'credit':'debit']:value}],'adjustment');
+    post(s,id,date,memo,[{account:item.stockAccount||codes.stock,[qty>0?'debit':'credit']:value},{account:offset,[qty>0?'credit':'debit']:value}],'adjustment');
   }
 }
 function manual(s,data,id) {
   const date=postingDate(s,data.date),memo=label(data.memo,'el concepto del asiento',450);
   const entries=rows(data.lines,2).map(l=>{
     const account=getAccount(s,l.account);
-    requireValue(![codes.customers,codes.vendors,codes.stock].includes(account.code),
+    requireValue(!controlCodes(s).has(account.code),
       'La cuenta '+account.name+' requiere un movimiento en su módulo auxiliar.');
     const debit=cents(l.debit||0),credit=cents(l.credit||0);
     requireValue((debit>0)!==(credit>0),'Ingrese el valor en el debe o el haber de cada línea.');
     return {account:account.code,debit,credit};
   });
-  post(s,id,date,memo,entries,'journal');
+  const journal=post(s,id,date,memo,entries,'journal');
+  if(data.reference)journal.reference=label(data.reference,'la referencia',100);
+  if(data.source)journal.source=label(data.source,'la fuente',100);
 }
 function reverse(s,data,id) {
   const entry=lookup(s.journals,data.journalId,'El asiento'),date=postingDate(s,data.date);
   const reason=label(data.reason,'el motivo del reverso',450);
   requireValue(!entry.reversedBy && !['reverse','closeYear'].includes(entry.sourceType),'El asiento ya está reversado o corresponde a un reverso o cierre anual.');
   requireValue(date>=entry.date,'No se puede reversar antes de la fecha del asiento.');
-  if(['sale','purchase'].includes(entry.sourceType)) {
+  const debitDoc=s.documents.find(d=>d.id===entry.sourceId);
+  const settlement=[...s.payments,...s.withholdings,...(s.creditNotes||[])].find(p=>p.id===entry.sourceId);
+  const affected=debitDoc||s.documents.find(d=>d.id===settlement?.documentId);
+  if(affected)portfolioDate(s,{date,type:affected.type});
+  if(entry.sourceType==='advance') {
+    const a=lookup(s.advances,entry.sourceId);
+    portfolioDate(s,{date,type:a.type});
+    requireValue(cents(a.balance)===cents(a.total)&&!s.payments.some(p=>p.advanceId===a.id&&(!p.reversedBy||p.reversedOn>date)),'Reverse primero las aplicaciones del anticipo.');
+    a.reversedBy=id;a.reversedOn=date;a.balance=0;
+  }
+  if(entry.sourceType==='bankMove') {
+    const m=lookup(s.bankMoves,entry.sourceId);m.reversedBy=id;m.reversedOn=date;
+    const ch=s.cheques.find(c=>c.id===m.id);
+    if(ch){ch.reversedBy=id;ch.reversedOn=date;}
+  }
+  if(['sale','purchase','auxDebit'].includes(entry.sourceType)) {
     const doc=lookup(s.documents,entry.sourceId);
     requireValue(!doc.paid && !doc.withheld && !doc.creditApplied && !(s.creditNotes||[]).some(n=>n.documentId===doc.id&&!n.reversedBy),
       'Reverse primero los cobros, pagos, notas de crédito y retenciones.');
@@ -288,6 +327,8 @@ function reverse(s,data,id) {
       requireValue(p.reversedBy && date>=p.reversedOn,'Revise las fechas de los movimientos relacionados.');
     }
     doc.status='void';doc.balance=0;doc.voidDate=date;
+    const origin=s.documents.find(d=>d.id===doc.originId);
+    if(origin?.type==='order')updateOrder(s,origin);
   } else if(entry.sourceType==='creditNote') {
     const note=lookup(s.creditNotes,entry.sourceId),doc=openDocument(s,note,date);
     requireValue(!s.creditNotes.slice(s.creditNotes.indexOf(note)+1).some(n=>n.documentId===doc.id&&!n.reversedBy),
@@ -300,6 +341,10 @@ function reverse(s,data,id) {
     requireValue(!(s.creditNotes||[]).some(n=>n.documentId===doc.id && !n.reversedBy && n.refund>0),
       'Reverse primero la nota de crédito con reembolso.');
     settle(doc,isPayment?'paid':'withheld',-cents(isPayment?record.amount:record.total));
+    if(isPayment && record.advanceId){
+      const advanceRecord=lookup(s.advances,record.advanceId);
+      advanceRecord.balance=money(sum(cents(advanceRecord.balance),cents(record.amount)));
+    }
     record.reversedBy=id;record.reversedOn=date;
     const cheque=s.cheques?.find(c=>c.id===entry.sourceId);
     if(cheque) {cheque.reversedBy=id;cheque.reversedOn=date;}
@@ -320,6 +365,165 @@ function reverse(s,data,id) {
   post(s,id,date,'Reverso · '+reason,lines,'reverse',entry.id);
   entry.reversedBy=id;entry.reversedOn=date;
 }
+function controlCodes(s) {
+  return new Set([codes.customers,codes.vendors,codes.stock,
+    ...s.contacts.flatMap(c=>[c.arAccount,c.apAccount]),...s.items.map(i=>i.stockAccount),
+    ...s.documents.map(d=>d.controlAccount),...(s.advances||[]).map(a=>a.offset)]);
+}
+function side(type) {requireValue(type==='sale'||type==='purchase','Seleccione cartera de clientes o proveedores.');return type==='sale';}
+function counterAccount(s,code) {
+  const a=getAccount(s,code);
+  requireValue(!controlCodes(s).has(code),'Esta cuenta requiere un registro en su auxiliar.');
+  return a;
+}
+function cashAccount(s,code) {
+  const a=getAccount(s,code);
+  requireValue(a.type==='asset' && (cashAccounts.includes(code)||a.cashAccount),'Seleccione una cuenta de caja o banco.');
+  return a;
+}
+function party(s,id,type) {
+  const c=lookup(s.contacts,id,'El tercero');
+  requireValue(c.kind==='both'||c.kind===(type==='sale'?'customer':'supplier'),'El tercero no corresponde a esta cartera.');
+  return c;
+}
+function portfolioDate(s,p) {
+  const date=postingDate(s,p.date);
+  requireValue(!s.auxClosed?.[p.type] || date>s.auxClosed[p.type], 'La cartera está cerrada hasta '+s.auxClosed?.[p.type]+'.');
+  return date;
+}
+function debitMemo(s,p,id) {
+  const rec=side(p.type),date=portfolioDate(s,p),contact=party(s,p.contactId,p.type),amount=cents(p.amount);
+  const number=label(p.number,'el documento',70),memo=label(p.memo,'el concepto',450),dueDate=dateOnly(p.dueDate||date);
+  requireValue(amount>0 && dueDate>=date, 'Revise el valor y vencimiento del débito.');
+  requireValue(!s.documents.some(d=>d.contactId===contact.id&&d.type===p.type&&d.number.toUpperCase()===number.toUpperCase()),'El número ya existe.');
+  const offset=counterAccount(s,p.offset).code;
+  const account=(rec?contact.arAccount:contact.apAccount)||(rec?codes.customers:codes.vendors);
+  const document={id,type:p.type,auxiliary:true,date,dueDate,number,memo,contactId:contact.id,contactName:contact.name,
+    contactTaxId:contact.taxId,contactAddress:contact.address,issuer:{...s.profile},controlAccount:account,
+    lines:[{name:memo,qty:1,price:money(amount),base:money(amount),total:money(amount),tax:0,discount:0,taxRate:0,kind:'service'}],
+    subtotal:money(amount),total:money(amount),tax:0,paid:0,withheld:0,balance:money(amount),status:'pending'};
+  s.documents.push(document);
+  post(s,id,date,memo,[{account,[rec?'debit':'credit']:amount},{account:offset,[rec?'credit':'debit']:amount}],'auxDebit');
+}
+function advance(s,p,id) {
+  const rec=side(p.type),date=portfolioDate(s,p),contact=party(s,p.contactId,p.type),amount=cents(p.amount);
+  requireValue(amount>0,'El importe debe ser positivo.');
+  const account=cashAccount(s,p.account).code,offset=rec?'2.1.05':'1.1.08',type=rec?'liability':'asset';
+  if(!s.accounts.some(a=>a.code===offset))saveAccount(s,{code:offset,type,name:rec?'Anticipos de clientes':'Anticipos a proveedores'});
+  requireValue(getAccount(s,offset).type===type && account!==offset,'Revise la cuenta de anticipos '+offset+'.');
+  const memo=label(p.memo,'la referencia',160);
+  post(s,id,date,memo,[{account,[rec?'debit':'credit']:amount},{account:offset,[rec?'credit':'debit']:amount}],'advance');
+  (s.advances??=[]).push({id,date,type:p.type,contactId:contact.id,memo,account,offset,total:money(amount),balance:money(amount)});
+}
+function allocate(s,p,id) {
+  const rec=side(p.type),date=portfolioDate(s,p),contact=party(s,p.contactId,p.type),seen=new Set();
+  const prepaid=p.advanceId?lookup(s.advances||[],p.advanceId,'El anticipo'):null;
+  const account=prepaid?prepaid.offset:cashAccount(s,p.account).code;
+  if(prepaid){
+    requireValue(!prepaid.reversedBy && prepaid.contactId===contact.id && prepaid.type===p.type && date>=prepaid.date,'El anticipo no corresponde al tercero o a la fecha.');
+    requireValue(!s.payments.some(p=>p.advanceId===prepaid.id&&(p.reversedOn||p.date)>date),'La fecha precede a otra aplicación del anticipo.');
+  }
+  const reference=label(p.reference,'la referencia del pago',120);
+  for (const [index,line] of rows(p.lines).entries()) {
+    const doc=openDocument(s,line,date),amount=cents(line.amount);
+    requireValue(doc.contactId===contact.id && doc.type===p.type && !seen.has(doc.id) && amount>0,'Revise las facturas y los importes seleccionados.');
+    seen.add(doc.id);
+    const partId=id+'.'+(index+1);
+    if(!prepaid) {payment(s,{date,documentId:doc.id,amount:line.amount,account,reference},partId);continue;}
+    requireValue(cents(prepaid.balance)>=amount,'El anticipo no tiene saldo suficiente.');
+    const control=doc.controlAccount||(rec?codes.customers:codes.vendors);
+    settle(doc,'paid',amount);prepaid.balance=money(cents(prepaid.balance)-amount);
+    post(s,partId,date,'Aplicación de anticipo · '+doc.number,[{account,[rec?'debit':'credit']:amount},{account:control,[rec?'credit':'debit']:amount}],'payment');
+    s.payments.push({id:partId,advanceId:prepaid.id,date,documentId:doc.id,contactId:contact.id,amount:money(amount),account,reference,type:rec?'receipt':'payment'});
+  }
+}
+function bankRegister(s,p) {
+  const account=cashAccount(s,p.account);
+  requireValue(account.code!==codes.cash,'Seleccione una cuenta bancaria.');
+  const number=label(p.number,'el número de cuenta',60),bank=label(p.bank,'el banco',150);
+  requireValue(!(s.bankRegisters||[]).some(b=>b.account!==account.code && b.number===number && b.bank===bank),'Esta cuenta ya existe.');
+  const nextNumber=optional(p.nextNumber,'la numeración inicial',12);
+  requireValue(!nextNumber||/^\d{1,12}$/.test(nextNumber),'La numeración inicial del cheque debe ser numérica.');
+  const next={account:account.code,number,bank,nextNumber};
+  const old=(s.bankRegisters??=[]).find(b=>b.account===account.code);
+  if(old)Object.assign(old,next);else s.bankRegisters.push(next);
+}
+function bankCategory(s,p,id) {
+  const name=label(p.name,'la clasificación',100),offset=counterAccount(s,p.offset).code;
+  const cats=s.bankCategories??=[];
+  requireValue(!cats.some(c=>c.name.toUpperCase()===name.toUpperCase() && c.id!==p.id),'La clasificación ya existe.');
+  const row=p.id?lookup(cats,p.id,'La clasificación'):null;
+  if(row)Object.assign(row,{name,offset});else cats.push({id,name,offset});
+}
+function bankMovement(s,p,id) {
+  const date=postingDate(s,p.date),account=cashAccount(s,p.account).code,memo=label(p.memo,'el concepto',250),kind=p.kind;
+  requireValue(['deposit','withdrawal','transfer','cheque'].includes(kind),'Movimiento bancario inválido.');
+  const deposit=kind==='deposit',isCheque=kind==='cheque';
+  const bank=(s.bankRegisters||[]).find(b=>b.account===account);
+  const number=isCheque?label(p.number||bank?.nextNumber,'el número del cheque',50):optional(p.number,'la referencia',70);
+  const payee=isCheque?label(p.payee,'el beneficiario',150):'';
+  if(isCheque)requireValue(account!==codes.cash && !(s.cheques||[]).some(c=>c.direction==='issued'&&c.account===account&&c.number===number),'El cheque debe tener cuenta bancaria y numeración única.');
+  let total=0;
+  const split=rows(p.lines).map(l=>{
+    const cat=l.categoryId?lookup(s.bankCategories||[],l.categoryId,'La clasificación'):null;
+    const contra=kind==='transfer'?cashAccount(s,l.offset):counterAccount(s,cat?cat.offset:l.offset);
+    const amount=cents(l.amount);
+    requireValue(contra.code!==account && amount>0,'Seleccione una contrapartida diferente e importe positivo.');
+    total=sum(total,amount);return {offset:contra.code,amount:money(amount),category:cat?.name||''};
+  });
+  const entries=split.map(l=>({account:l.offset,[deposit?'credit':'debit']:cents(l.amount)}));
+  entries.push({account,[deposit?'debit':'credit']:total});
+  post(s,id,date,memo,entries,'bankMove');
+  (s.bankMoves??=[]).push({id,date,kind,account,memo,number,payee,total:money(total),split});
+  if(isCheque){
+    (s.cheques??=[]).push({id,date,direction:'issued',bank:bank?.bank||getAccount(s,account).name,account,number,amount:money(total),contactName:payee,reference:memo});
+    if(bank && /^\d{1,12}$/.test(number) && Number(number)>=Number(bank.nextNumber||0))bank.nextNumber=String(Number(number)+1).padStart(number.length,'0');
+  }
+}
+function clearCheque(s,p) {
+  const cheque=lookup(s.cheques,p.id,'El cheque');
+  requireValue(!cheque.reversedBy,'El cheque fue anulado.');
+  requireValue(!s.reconciliations.some(r=>r.account===cheque.account && r.lines.includes(cheque.id)), 'El cheque ya está conciliado.');
+  cheque.clearedOn=p.clear===false?'':postingDate(s,p.date);
+  requireValue(!cheque.clearedOn || cheque.clearedOn>=cheque.date,'La fecha de cobro precede al cheque.');
+}
+function chequeLayout(s,p) {
+  const fields=['dateX','dateY','payeeX','payeeY','amountX','amountY','wordsX','wordsY','width','height'];
+  const layout=Object.fromEntries(fields.map(k=>[k,scaled(p[k],1,'las medidas')/10]));
+  requireValue(layout.width>=50 && layout.width<=420 && layout.height>=40 && layout.height<=420,'Revise el tamaño del formulario.');
+  for(const f of ['date','payee','amount','words'])requireValue(layout[f+'X']<layout.width && layout[f+'Y']<layout.height,'Hay datos fuera del tamaño del formulario.');
+  s.chequeLayout=layout;
+}
+function editManual(s,p,id) {
+  const old=lookup(s.journals,p.journalId,'El asiento');
+  requireValue(old.sourceType==='journal','Corrija los movimientos automáticos desde el módulo de origen.');
+  postingDate(s,old.date);
+  reverse(s,{journalId:old.id,date:p.date,reason:'Corrección · '+label(p.memo,'el concepto',240)},id+'.rev');
+  manual(s,p,id);s.journals.at(-1).replaces=old.id;
+}
+function accountSettings(s,p) {
+  const a=getAccount(s,p.code);
+  if(p.remove===true) {
+    const inUse=initialAccounts.some(i=>i.code===a.code)||s.journals.some(j=>j.lines.some(l=>l.account===a.code))||controlCodes(s).has(a.code)
+      ||s.accounts.some(i=>i.code.startsWith(a.code+'.'))||(s.bankCategories||[]).some(c=>c.offset===a.code)||(s.bankRegisters||[]).some(b=>b.account===a.code)
+      ||s.items.some(i=>[i.incomeAccount,i.expenseAccount].includes(a.code));
+    requireValue(!inUse,'La cuenta está vinculada al catálogo o a un movimiento.');
+    s.accounts=s.accounts.filter(i=>i!==a);
+  }else a.name=label(p.name,'el nombre de cuenta',150);
+}
+function accountingStart(s,p) {
+  const date=dateOnly(p.date);
+  requireValue(![...s.journals,...s.documents,...s.movements,...s.reconciliations,...s.closures,...(s.tills||[])].some(r=>r.date<date),'Ya existen movimientos anteriores a esa fecha.');
+  s.accountingStart=date;
+}
+function subsidiaryClose(s,p) {
+  side(p.type);const date=portfolioDate(s,p);
+  const docIds=new Set(s.documents.filter(d=>d.type===p.type).map(d=>d.id));
+  const all=[...s.documents.filter(d=>docIds.has(d.id)),...s.payments,...s.withholdings,...(s.creditNotes||[])].filter(d=>docIds.has(d.id)||docIds.has(d.documentId));
+  requireValue(!all.some(d=>d.date>date || (d.reversedOn||d.voidDate||'')>date) && !(s.advances||[]).some(a=>a.type===p.type && a.date>date),'El cierre debe incluir la última operación de esta cartera.');
+  (s.auxClosed??={})[p.type]=date;
+}
+
 function reconcile(s,data,id) {
   const date=postingDate(s,data.date),account=getAccount(s,data.account);
   requireValue(cashAccounts.includes(account.code)||account.cashAccount,'Seleccione una cuenta monetaria.');
@@ -346,8 +550,17 @@ function saveContact(s,p,id) {
   const kind=label(p.kind||'both','el tipo de contacto',30);
   const taxId=optional(p.taxId,'la identificación',35),name=label(p.name,'el nombre',150);
   requireValue(!taxId || !s.contacts.some(c=>c.id!==key && c.taxId===taxId),'La identificación ya pertenece a otro contacto.');
-  const fields={id:key,name,kind,taxId,address:optional(p.address,'la dirección',250),
+  const code=optional(p.code??old?.code,'el código del contacto',40);
+  requireValue(!code||!s.contacts.some(c=>c.id!==key&&c.code?.toUpperCase()===code.toUpperCase()),'El código del contacto ya existe.');
+  requireValue(['customer','supplier','both'].includes(kind),'Seleccione la relación comercial.');
+  const level=Number(p.priceLevel||old?.priceLevel||1);
+  requireValue([1,2,3,4].includes(level),'Seleccione un nivel de precio válido.');
+  const fields={id:key,name,kind,taxId,code,priceLevel:level,category:optional(p.category??old?.category,'la categoría',100),
+    seller:optional(p.seller??old?.seller,'el vendedor',100),terms:optional(p.terms??old?.terms,'las condiciones',150),
+    arAccount:validateLink(s,p.arAccount??old?.arAccount,'asset',codes.customers),
+    apAccount:validateLink(s,p.apAccount??old?.apAccount,'liability',codes.vendors),address:optional(p.address,'la dirección',250),
     email:optional(p.email,'el correo',150),phone:optional(p.phone,'el teléfono',50)};
+  requireValue(!fields.arAccount||!s.items.some(i=>i.stockAccount===fields.arAccount),'La cuenta se utiliza en inventario.');
   if(old) Object.assign(old,fields); else s.contacts.push(fields);
 }
 function saveItem(s,p,id) {
@@ -357,21 +570,113 @@ function saveItem(s,p,id) {
   requireValue(!s.items.some(i=>i.id!==key && i.sku.toUpperCase()===sku.toUpperCase()),'El código del artículo ya existe.');
   requireValue(!old || old.kind===kind || !s.documents.some(d=>d.lines.some(l=>l.itemId===key)) && !s.movements.some(m=>m.itemId===key),
     'No se puede cambiar el tipo de un artículo con movimientos.');
-  const fields={id:key,name:label(p.name,'el artículo',150),sku,kind,price:scaled(p.price??0,6,'el precio')/1e6,taxRate:rate(p.taxRate)/100};
+  const supplierId=p.supplierId??old?.supplierId??'';
+  if(supplierId) requireValue(lookup(s.contacts,supplierId).kind!=='customer','Seleccione un proveedor.');
+  const stockAccount=kind==='stock'?validateLink(s,p.stockAccount??old?.stockAccount,'asset',codes.stock):'';
+  requireValue(!old || (old.stockAccount||'')===stockAccount || !s.movements.some(m=>m.itemId===key),'La cuenta de inventario tiene movimientos registrados.');
+  requireValue(!stockAccount||!s.contacts.some(c=>c.arAccount===stockAccount),'La cuenta se utiliza en cuentas por cobrar.');
+  const fields={id:key,name:label(p.name,'el artículo',150),sku,kind,category:optional(p.category??old?.category,'la categoría',100),
+    supplierId,minimum:scaled(p.minimum??old?.minimum??0,6,'el mínimo')/1e6,
+    expires:p.expires ? dateOnly(p.expires) : p.expires==null?(old?.expires||''):'',
+    note:optional(p.note??old?.note,'la nota',450),stockAccount,
+    incomeAccount:validateLink(s,p.incomeAccount??old?.incomeAccount,'income',kind==='stock'?codes.sales:codes.services),
+    expenseAccount:validateLink(s,p.expenseAccount??old?.expenseAccount,'expense',kind==='stock'?codes.cogs:codes.operating),
+    price:scaled(p.price??0,6,'el precio')/1e6,taxRate:rate(p.taxRate)/100};
+  for(const name of ['price2','price3','price4']) {
+    const v=p[name]??old?.[name];
+    fields[name]=v==null || v==='' ? null : scaled(v,6,'el precio')/1e6;
+  }
   if(old) Object.assign(old,fields); else s.items.push(fields);
 }
 function saveAccount(s,p) {
   const code=label(p.code,'el código de cuenta',40),name=label(p.name,'el nombre de la cuenta',150);
-  requireValue(/^\d+(\.\d+)*$/.test(code) && !s.accounts.some(a=>a.code===code),'Código de cuenta inválido o duplicado.');
+  requireValue(/^\d+(\.\d+)*$/.test(code) && ![...s.accounts,...(s.accountGroups||[])].some(a=>a.code===code),'Código de cuenta inválido o duplicado.');
   const type=p.type;
   requireValue(['asset','liability','equity','income','expense'].includes(type),'Tipo de cuenta inválido.');
   s.accounts.push({code,name,type,cashAccount:type==='asset' && p.cashAccount===true});
 }
+export function remainingOrderLines(s,order) {
+  const received=s.documents.filter(d=>d.originId===order.id && d.type==='purchase' && d.status!=='void');
+  return order.lines.map((line,index)=>{
+    const incoming=received.flatMap(d=>d.lines.filter((l,i)=>(l.orderLine??i)===index));
+    const used=incoming.reduce((total,l)=>sum(total,scaled(l.qty,6,'la cantidad')),0);
+    const usedDiscount=incoming.reduce((total,l)=>sum(total,cents(l.discount)),0);
+    return {...line,index,received:used/1e6,remaining:(scaled(line.qty,6,'la cantidad')-used)/1e6,remainingDiscount:money(cents(line.discount)-usedDiscount)};
+  });
+}
+function receiveOrder(s,p,id) {
+  const order=lookup(s.documents,p.documentId,'La orden');
+  requireValue(order.type==='order' && ['open','receiving'].includes(order.status),'Seleccione una orden pendiente de recepción.');
+  requireValue(dateOnly(p.date)>=order.date,'Revise la fecha de recepción.');
+  const pending=remainingOrderLines(s,order),used=new Set();
+  const lines=rows(p.lines).map(input=>{
+    const line=pending[input.index];
+    requireValue(Number.isInteger(input.index) && line && !used.has(input.index),'Línea de orden duplicada o desconocida.');
+    used.add(input.index);
+    const units=scaled(input.qty,6,'la cantidad',1),remain=scaled(line.remaining,6,'la cantidad');
+    requireValue(units<=remain,'La recepción excede la cantidad pendiente.');
+    return {...line,price:input.price??line.price,qty:units/1e6,
+      discount:money(ratio(cents(line.remainingDiscount),units,remain))};
+  });
+  const purchase=document(s,'purchase',{...p,contactId:order.contactId,lines},id);
+  purchase.originId=order.id;
+  purchase.lines.forEach((line,i)=>line.orderLine=lines[i].index);
+  updateOrder(s,order);
+}
+function updateOrder(s,order) {
+  const rows=remainingOrderLines(s,order);
+  order.status=rows.every(l=>l.remaining===0)?'converted':rows.some(l=>l.received>0)?'receiving':'open';
+  const last=s.documents.filter(d=>d.originId===order.id && d.status!=='void').at(-1);
+  if(last)order.convertedTo=last.id;else delete order.convertedTo;
+}
+function reviseDraft(s,p,id) {
+  const d=lookup(s.documents,p.documentId,'El documento');
+  requireValue(provisionalType(d.type)&&d.status==='open','Solo puede modificar un documento comercial abierto.');
+  postingDate(s,d.date);
+  const pos=s.documents.indexOf(d);s.documents.splice(pos,1);
+  const replacement=document(s,d.type,p,d.id);s.documents.pop();
+  replacement.revisions=[...(d.revisions||[]),id];if(d.originId)replacement.originId=d.originId;
+  s.documents.splice(pos,0,replacement);
+}
+function cancelDraft(s,p,id) {
+  const d=lookup(s.documents,p.documentId);
+  requireValue(provisionalType(d.type)&&d.status==='open','El documento ya tuvo movimientos.');
+  postingDate(s,d.date);const date=postingDate(s,p.date);
+  requireValue(date>=d.date,'Revise la fecha de anulación.');
+  Object.assign(d,{status:'void',voidDate:date,reason:label(p.reason,'el motivo',450),voidCommand:id});
+}
+function archiveMaster(s,p) {
+  const item=p.kind==='item';requireValue(item||p.kind==='contact','Tipo de archivo inválido.');
+  const row=lookup(item?s.items:s.contacts,p.recordId);
+  if(p.archived && item)requireValue(!stockPosition(s,row.id).qty,'Retire las existencias antes de archivar el artículo.');
+  if(p.archived && !item)requireValue(!s.documents.some(d=>d.contactId===row.id&&d.balance>0),'El contacto tiene saldos pendientes.');
+  row.archived=p.archived===true;
+}
+function batchSales(s,p,id) {
+  const template=lookup(s.documents,p.quoteId,'La proforma');
+  requireValue(template.type==='quote' && template.status!=='void','Seleccione una proforma vigente.');
+  requireValue(dateOnly(p.date)>=template.date,'La fecha del lote debe ser igual o posterior a la proforma.');
+  const group=rows(p.contacts);
+  requireValue(new Set(group).size===group.length,'El grupo contiene un cliente duplicado.');
+  const start=label(p.firstNumber,'el primer número',70),match=/^(.*?)([0-9]+)$/.exec(start);
+  requireValue(match,'El primer número debe terminar en un consecutivo.');
+  for(const [i,contactId] of group.entries()) {
+    const customer=lookup(s.contacts,contactId,'El cliente');
+    requireValue(customer.kind!=='supplier','El grupo debe contener clientes.');
+    const seq=(BigInt(match[2])+BigInt(i)).toString().padStart(match[2].length,'0');
+    requireValue(seq.length===match[2].length,'El consecutivo excede la serie.');
+    const doc=document(s,'sale',{...template,date:p.date,dueDate:p.dueDate||p.date,number:match[1]+seq,contactId,
+      seller:customer.seller||template.seller,shipTo:customer.address||'',lines:template.lines},id+':'+(i+1));
+    doc.batchId=id;doc.templateId=template.id;
+  }
+  (s.invoiceBatches??=[]).push({id,date:p.date,quoteId:template.id,contacts:[...group],firstNumber:start});
+}
 function convert(s,p,id) {
   const original=lookup(s.documents,p.documentId);
-  requireValue(original.status==='open' && ['quote','order'].includes(original.type),'Seleccione un documento abierto.');
+  requireValue(original.status==='open' && provisionalType(original.type),'Seleccione un documento abierto.');
   requireValue(dateOnly(p.date)>=original.date,'La fecha debe ser posterior o igual a la del documento de origen.');
-  const next=document(s,original.type==='quote'?'sale':'purchase',{...p,contactId:original.contactId,lines:original.lines,memo:original.memo},id);
+  const target={quote:'sale',request:'order',order:'purchase'}[original.type];
+  const next=document(s,target,{...original,...p,contactId:original.contactId,lines:original.lines,memo:original.memo,expectedTotal:original.total},id);
   next.originId=original.id;original.convertedTo=id;original.status='converted';
 }
 function closePeriod(s,p,id) {
@@ -428,7 +733,7 @@ function openTill(s,p,id) {
   const previous=s.tills.at(-1);
   requireValue(!previous || previous.status==='closed','Ya hay una caja abierta.');
   requireValue(!previous || date>=previous.closedOn,'La apertura es anterior al cierre previo.');
-  s.tills.push({id,date,opening:money(opening),startJournal:s.journals.length,status:'open'});
+  s.tills.push({id,date,cashier:optional(p.cashier,'el cajero',100),opening:money(opening),startJournal:s.journals.length,status:'open'});
 }
 function openDrawer(s,date) {
   const till=s.tills?.at(-1);
@@ -438,12 +743,18 @@ function openDrawer(s,date) {
 }
 function posSale(s,p,id) {
   requireValue(p.sale && typeof p.sale==='object','Ingrese los datos de la venta.');
-  const date=postingDate(s,p.sale.date),till=openDrawer(s,date),tendered=cents(p.tendered);
+  const date=postingDate(s,p.sale.date),till=openDrawer(s,date),method=p.method||'cash';
+  requireValue(['cash','card','transfer','cheque'].includes(method),'Seleccione el medio de pago.');
   const sale=document(s,'sale',p.sale,id),total=cents(sale.total);
+  const tendered=method==='cash'?cents(p.tendered):total;
   requireValue(tendered>=total,'El efectivo recibido no cubre el total de la venta.');
   const paymentId=id+':cobro';
-  payment(s,{date,documentId:sale.id,amount:sale.total,account:codes.cash,reference:sale.number},paymentId);
-  Object.assign(sale,{tillId:till.id,tendered:money(tendered),change:money(tendered-total),paymentId});
+  const account=method==='cash'?codes.cash:p.account||codes.bank;
+  requireValue(method==='cash'||account!==codes.cash,'Elija una cuenta bancaria para un cobro sin efectivo.');
+  const reference=method==='cash'?sale.number:label(p.reference,'la referencia del cobro',120);
+  if(method==='cheque') cheque(s,{date,documentId:sale.id,amount:sale.total,account,bank:p.bank,number:reference},paymentId);
+  else payment(s,{date,documentId:sale.id,amount:sale.total,account,reference},paymentId);
+  Object.assign(sale,{tillId:till.id,tenderMethod:method,tendered:money(tendered),change:money(tendered-total),paymentId});
 }
 export function tillBalance(s,till=s.tills?.at(-1)) {
   if(!till) return 0;
@@ -471,6 +782,7 @@ export function returnableLines(s,documentId) {
   });
 }
 function creditNote(s,data,id) {
+  requireValue(!s.documents.find(d=>d.id===data.documentId)?.auxiliary,'El débito de cartera se corrige desde su asiento.');
   const date=postingDate(s,data.date),doc=openDocument(s,data,date);
   const number=label(data.number,'el número de la nota',70),reason=label(data.reason,'el motivo de la devolución',450);
   const outgoing=doc.type==='sale';
@@ -494,26 +806,26 @@ function creditNote(s,data,id) {
     const stock=original.kind==='stock';
     let cost=0;
     if(outgoing) {
-      entries.push({account:stock?codes.sales:codes.services,debit:net});
-      if(stock) {
+      entries.push({account:original.incomeAccount||(stock?codes.sales:codes.services),debit:net});
+      if(stock && l.restock!==false) {
         const movement=sourceStock[doc.lines.slice(0,index).filter(x=>x.kind==='stock').length];
         const originalCost=original.cost??Math.abs(movement.value);
         cost=portion(cents(originalCost));
         stockMove(s,original.itemId,qty,cost,date,id,'saleReturn');
-        entries.push({account:codes.stock,debit:cost},{account:codes.cogs,credit:cost});
+        entries.push({account:original.stockAccount||codes.stock,debit:cost},{account:original.expenseAccount||codes.cogs,credit:cost});
       }
     } else if(stock) {
       cost=issueCost(s,original.itemId,qty);
       stockMove(s,original.itemId,-qty,-cost,date,id,'purchaseReturn');
-      entries.push({account:codes.stock,credit:cost});
-      if(cost!==net) entries.push({account:codes.cogs,[cost>net?'debit':'credit']:Math.abs(cost-net)});
-    } else entries.push({account:codes.operating,credit:net});
-    return {lineIndex:index,itemId:original.itemId,name:original.name,qty:qty/1e6,base:money(net),tax:money(vat),cost:money(cost),total:money(net+vat)};
+      entries.push({account:original.stockAccount||codes.stock,credit:cost});
+      if(cost!==net) entries.push({account:original.expenseAccount||codes.cogs,[cost>net?'debit':'credit']:Math.abs(cost-net)});
+    } else entries.push({account:original.expenseAccount||codes.operating,credit:net});
+    return {lineIndex:index,restock:l.restock!==false,itemId:original.itemId,name:original.name,qty:qty/1e6,base:money(net),tax:money(vat),cost:money(cost),total:money(net+vat)};
   });
   const total=sum(base,tax),applied=Math.min(total,cents(doc.balance)),refund=total-applied;
   requireValue(total>0,'La devolución debe tener un valor positivo.');
   entries.push({account:outgoing?codes.vatOut:codes.vatIn,[outgoing?'debit':'credit']:tax});
-  entries.push({account:outgoing?codes.customers:codes.vendors,[outgoing?'credit':'debit']:applied});
+  entries.push({account:doc.controlAccount||(outgoing?codes.customers:codes.vendors),[outgoing?'credit':'debit']:applied});
   if(refund) {
     const alreadyRefunded=s.creditNotes.filter(n=>n.documentId===doc.id&&!n.reversedBy).reduce((v,n)=>sum(v,cents(n.refund)),0);
     requireValue(sum(alreadyRefunded,refund)<=cents(doc.paid), 'Debe reversar o corregir la retención antes de devolver ese importe.');
@@ -537,9 +849,70 @@ function cheque(s,data,id) {
   payment(s,{...data,date,documentId:doc.id,reference:'Cheque '+number+' · '+bank},id);
   s.cheques.push({id,date,documentId:doc.id,contactId:doc.contactId,contactName:doc.contactName,direction,bank,number,account:account.code,amount:money(cents(data.amount))});
 }
+function saveTransportGuide(s,p,id) {
+  const guides=s.transportGuides ||= [];
+  const date=postingDate(s,p.date),start=dateOnly(p.start),end=dateOnly(p.end);
+  requireValue(date<=start && start<=end,'Revise la fecha de emisión e intervalo del traslado.');
+  const number=label(p.number,'el número de guía',70);
+  requireValue(!guides.some(g=>g.number.toUpperCase()===number.toUpperCase()),'El número de guía ya está registrado.');
+  const doc=p.documentId?lookup(s.documents,p.documentId,'La factura'):null;
+  requireValue(!doc || doc.type==='sale' && !doc.auxiliary && doc.status!=='void' && doc.date<=date,'La factura vinculada debe estar vigente y emitida a la fecha de la guía.');
+  const carrierId=label(p.carrierTaxId,'la identificación del transportista',20);
+  const recipients=rows(p.recipients).map(r=>({
+    name:label(r.name,'el nombre del destinatario',150),taxId:label(r.taxId,'la identificación del destinatario',20),
+    address:label(r.address,'la dirección de llegada',250),reason:label(r.reason,'el motivo del traslado',250),
+    route:optional(r.route,'la ruta',250),reference:optional(r.reference,'el sustento del traslado',100),
+    items:rows(r.items).map(l=>({sku:optional(l.sku,'el código del bien',60),name:label(l.name,'los bienes transportados',200),
+      qty:scaled(l.qty,6,'la cantidad transportada',1)/1e6}))
+  }));
+  const plate=label(p.plate,'la placa',16).toUpperCase();
+  requireValue(/^[A-Z0-9 -]{3,16}$/.test(plate),'Revise la placa del vehículo.');
+  guides.push({id,number,date,start,end,documentId:doc?.id||'',documentNumber:doc?.number||'',issuer:{...s.profile},
+    origin:label(p.origin,'la dirección de partida',250),carrier:label(p.carrier,'el transportista',150),carrierTaxId:carrierId,
+    plate,recipients,status:'registered'});
+}
+function voidTransportGuide(s,p,id) {
+  const guide=lookup(s.transportGuides||[],p.guideId,'La guía');
+  const date=postingDate(s,p.date);
+  requireValue(guide.status==='registered' && date>=guide.date,'La guía ya fue anulada o la fecha es anterior a su emisión.');
+  Object.assign(guide,{status:'void',voidReason:label(p.reason,'el motivo de anulación',250),voidDate:date,voidId:id});
+}
+
+export function validCompanyLogo(image) {
+  if (typeof image !== 'string' || image.length > 65000) return false;
+  const match = /^data:image\/(png|jpeg);base64,([A-Za-z0-9+/]+={0,2})$/.exec(image);
+  if (!match || match[2].length % 4 || match[2].length < 52) return false;
+  return match[1] === 'png' ? match[2].startsWith('iVBORw0KGgo') : match[2].startsWith('/9j/');
+}
+function importCatalog(s,p,id) {
+  requireValue(['contact','item','account'].includes(p.kind) && Array.isArray(p.rows) &&
+    p.rows.length > 0 && p.rows.length <= 40, 'Seleccione un lote válido del catálogo.');
+  for (const [index, row] of p.rows.entries()) {
+    requireValue(row && typeof row === 'object' && !Array.isArray(row) && row.id == null, 'Fila de catálogo inválida.');
+    const key = identifier(id + '.' + (index + 1));
+    if (p.kind === 'account') {
+      saveAccount(s,row);
+      if (row.group === true) (s.accountGroups ||= []).push(s.accounts.pop());
+    }
+    else if (p.kind === 'item') {
+      requireValue(!s.items.some(item=>item.id===key),'El artículo ya existe.');
+      saveItem(s,row,key);
+    } else {
+      requireValue(!s.contacts.some(contact=>contact.id===key),'El contacto ya existe.');
+      saveContact(s,row,key);
+    }
+  }
+}
+function saveCompanyLogo(s,p) {
+  requireValue(p.image === '' || validCompanyLogo(p.image), 'El logotipo debe ser una imagen PNG o JPG de tamaño admitido.');
+  s.logo = p.image;
+}
 const handlers={
+  request:(s,p,id)=>document(s,'request',p,id),reviseDraft,cancelDraft,receiveOrder,batchSales,archiveMaster,
+  companyLogo:saveCompanyLogo,transportGuide:saveTransportGuide,voidGuide:voidTransportGuide,
   profile:(s,p)=>{s.profile=profileFields({...s.profile,...p});},
-  contact:saveContact,item:saveItem,account:saveAccount,
+  debitMemo,advance,allocate,bankRegister,bankCategory,bankMovement,clearCheque,chequeLayout,editManual,accountSettings,accountingStart,subsidiaryClose,
+  contact:saveContact,item:saveItem,account:saveAccount,importCatalog,
   sale:(s,p,id)=>document(s,'sale',p,id),purchase:(s,p,id)=>document(s,'purchase',p,id),
   quote:(s,p,id)=>document(s,'quote',p,id),order:(s,p,id)=>document(s,'order',p,id),
   convert,importPurchase,openTill,posSale,closeTill,creditNote,cheque,payment,withholding,adjustment,journal:manual,reverse,reconcile,closePeriod,closeYear
@@ -590,6 +963,10 @@ export function reports(s,asOf='9999-12-31',from='0001-01-01') {
   const cumulative=from==='0001-01-01'?trialBalance:accountBalances(s,asOf);
   const byType=(rows,type)=>rows.filter(r=>r.type===type).reduce((v,r)=>sum(v,scaled(r.balance,2,'el saldo',-Infinity)),0);
   const accountNet=(code)=>cumulative.find(a=>a.code===code)?.balance||0;
+  const portfolioNet=(type,base)=>{
+    const control=new Set([base,...s.documents.filter(d=>d.type===type).map(d=>d.controlAccount||base)]);
+    return money([...control].reduce((n,code)=>sum(n,scaled(accountNet(code),2,'el saldo',-Infinity)),0));
+  };
   const incomeAccounts=accountBalances(s,asOf,from,true).filter(a=>a.type==='income'||a.type==='expense');
   const income=byType(incomeAccounts,'income'),expenses=byType(incomeAccounts,'expense');
   const result=byType(cumulative,'income')-byType(cumulative,'expense');
@@ -621,6 +998,6 @@ export function reports(s,asOf='9999-12-31',from='0001-01-01') {
   }
   return {trialBalance,incomeAccounts,ledgers,inventory:stock,income:money(income),expenses:money(expenses),profit:money(income-expenses),openProfit:money(result),
     sales:money(sales),purchases:money(purchases),assets:money(byType(cumulative,'asset')),liabilities:money(byType(cumulative,'liability')),
-    equity:money(byType(cumulative,'equity')+result),receivables:accountNet(codes.customers),payables:accountNet(codes.vendors),
+    equity:money(byType(cumulative,'equity')+result),receivables:portfolioNet('sale',codes.customers),payables:portfolioNet('purchase',codes.vendors),
     vatOutput:accountNet(codes.vatOut),vatInput:accountNet(codes.vatIn)};
 }

@@ -102,13 +102,15 @@ export const docTypes = {
   sale: "Factura de venta",
   purchase: "Factura de compra",
   quote: "Proforma",
+  request: "Cotización a proveedor",
   order: "Orden de compra",
 };
 export const statusName = (d) => {
   if (d.status === "reversed" || d.status === "void" || d.status === "cancelled" || d.reversedBy)
     return "Anulado";
+  if (d.status === "receiving") return "Recepción parcial";
   if (d.status === "converted" || d.convertedTo) return "Convertido";
-  if (d.type === "quote" || d.type === "order") return "Abierto";
+  if (["quote","request","order"].includes(d.type)) return "Abierto";
   return Number(d.balance) === 0
     ? "Liquidado"
     : Number(d.balance) < Number(d.total)

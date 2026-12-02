@@ -29,7 +29,7 @@ function amount(node, key) {
   need(/^\d+(\.\d{1,6})?$/.test(raw), "Importe inválido en " + key + ".");
   return raw;
 }
-function validKey(value) {
+export function validKey(value) {
   if (!/^\d{49}$/.test(value)) return false;
   const weight = value
     .slice(0, 48)
