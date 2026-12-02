@@ -25,6 +25,7 @@ import { formMarkup, formCommand, addLine, reconcileLines, refreshTotals } from 
 const app = document.querySelector("#app"),
   dialog = document.querySelector("#editor");
 const loginPage = app.innerHTML;
+const loginTitle = document.title;
 let session = null,
   companyId = "",
   record = null,
@@ -83,7 +84,7 @@ function setLogin() {
   asOf = day();
   fromDate = "";
   app.innerHTML = loginPage;
-  document.title = "VERÓNICA SOFTWARE CONTABLE";
+  document.title = loginTitle;
   history.replaceState(null, "", location.pathname + location.search);
 }
 function shell() {

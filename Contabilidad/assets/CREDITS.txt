@@ -3,3 +3,6 @@ https://undraw.co/illustration/finance_m6vw
 https://undraw.co/license
 
 The UEPLV owl was supplied by the school. The sidebar module icons were generated with ImageGen.
+
+The wordmark uses a web subset of Cinzel. The original and SIL Open Font License
+are in ../../assets/site/fonts/Cinzel.ttf and ../../assets/site/fonts/cinzel-OFL.txt.

@@ -1,3 +1,9 @@
+@font-face {
+  font-family: "Verónica Wordmark";
+  src: url("./assets/veronica-wordmark.woff2") format("woff2");
+  font-weight: 650;
+  font-display: swap;
+}
 :root {
   --navy: #234b3d;
   --deep: #203d35;
@@ -1092,9 +1098,8 @@ dialog::backdrop {
   object-fit: contain;
 }
 .sidebar .brand span {
-  font-family: Georgia, serif;
-  letter-spacing: -0.04em;
-  font-size: 1.34rem;
+  font: 650 1.24rem/1.15 "Verónica Wordmark", Georgia, serif;
+  letter-spacing: 0.01em;
 }
 .sidebar .brand small {
   font-family: "Segoe UI", sans-serif;
@@ -1207,17 +1212,17 @@ dialog::backdrop {
   gap: 2.1rem;
   color: #233e31;
 }
-.login-wordmark {
+.login-wordmark h1 {
   display: grid;
-  gap: 0.35rem;
-}
-.login-wordmark strong {
+  gap: 0.65rem;
   font:
-    normal clamp(3.4rem, 6.5vw, 7rem)/0.98 Georgia,
+    650 clamp(2.85rem, 6.15vw, 6.6rem)/1.05 "Verónica Wordmark",
+    Georgia,
     serif;
-  letter-spacing: -0.065em;
+  letter-spacing: 0.005em;
 }
 .login-wordmark span {
+  font-family: "Segoe UI", sans-serif;
   font-size: 0.8rem;
   font-weight: 650;
   letter-spacing: 0.29em;
@@ -1253,7 +1258,7 @@ dialog::backdrop {
   width: min(100%, 26rem);
   margin: auto;
 }
-.login-content h1 {
+.login-content h2 {
   font-size: clamp(2.3rem, 3.5vw, 3.5rem);
   font-weight: 550;
   letter-spacing: -0.06em;
@@ -1316,8 +1321,8 @@ dialog::backdrop {
     grid-column: 2;
     grid-row: 1;
   }
-  .login-wordmark strong {
-    font-size: clamp(2.3rem, 8vw, 3.5rem);
+  .login-wordmark h1 {
+    font-size: clamp(1.55rem, 7.45vw, 3.25rem);
   }
   .login-wordmark span {
     font-size: 0.62rem;
