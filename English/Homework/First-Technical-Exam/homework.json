@@ -1,0 +1,218 @@
+{
+  "version": "school-exam-2026-12-02",
+  "quizzes": [
+    {
+      "id": "first-technical-quarter-2-written",
+      "slug": "written",
+      "title": "English Exam | Second Quarter",
+      "topic": "1.º Técnico B · 20 preguntas · 10 puntos",
+      "intro": "Selecciona una respuesta por pregunta. Revisa tus respuestas antes de enviar el examen.",
+      "sections": [
+        {
+          "id": "part-1",
+          "title": "Lee el mensaje y elige la respuesta.",
+          "questions": [
+            {
+              "id": "p1q1",
+              "prompt": "Hi Mia, our trip is on Friday. Meet me at the bus station at 8:15. The bus leaves at 8:30. Bring lunch because the cafe is closed. We are going to visit the museum first and go to the park after lunch. See you there! — Leo\n\nWhen is the trip?",
+              "options": [
+                "Saturday",
+                "Thursday",
+                "Friday"
+              ]
+            },
+            {
+              "id": "p1q2",
+              "prompt": "Where do they meet?",
+              "options": [
+                "At the bus station",
+                "At the museum",
+                "At the park"
+              ]
+            },
+            {
+              "id": "p1q3",
+              "prompt": "What time does the bus leave?",
+              "options": [
+                "At 8:15",
+                "At 8:30",
+                "At 9:30"
+              ]
+            },
+            {
+              "id": "p1q4",
+              "prompt": "Why does Mia need to bring lunch?",
+              "options": [
+                "The park is closed",
+                "The bus is late",
+                "The cafe is closed"
+              ]
+            },
+            {
+              "id": "p1q5",
+              "prompt": "What will they visit first?",
+              "options": [
+                "The museum",
+                "The park",
+                "The cafe"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "part-2",
+          "title": "Completa las oraciones sobre viajes.",
+          "questions": [
+            {
+              "id": "p2q1",
+              "prompt": "The bus is late. Let’s take a ____.",
+              "options": [
+                "taxi",
+                "ticket",
+                "station"
+              ]
+            },
+            {
+              "id": "p2q2",
+              "prompt": "We crossed the lake by ____.",
+              "options": [
+                "train",
+                "ferry",
+                "bicycle"
+              ]
+            },
+            {
+              "id": "p2q3",
+              "prompt": "You can buy your ____ at the station.",
+              "options": [
+                "traffic",
+                "platform",
+                "ticket"
+              ]
+            },
+            {
+              "id": "p2q4",
+              "prompt": "We stayed in a ____ for two nights.",
+              "options": [
+                "hotel",
+                "bridge",
+                "stop"
+              ]
+            },
+            {
+              "id": "p2q5",
+              "prompt": "The train leaves from ____ four.",
+              "options": [
+                "luggage",
+                "platform",
+                "fare"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "part-3",
+          "title": "Elige la forma correcta del verbo.",
+          "questions": [
+            {
+              "id": "p3q1",
+              "prompt": "You ____ show your ticket before you get on. It is required.",
+              "options": [
+                "don’t have to",
+                "have to",
+                "has to"
+              ]
+            },
+            {
+              "id": "p3q2",
+              "prompt": "Breakfast is included. We ____ pay for it.",
+              "options": [
+                "doesn’t have to",
+                "has to",
+                "don’t have to"
+              ]
+            },
+            {
+              "id": "p3q3",
+              "prompt": "Sofia ____ be at the airport at six.",
+              "options": [
+                "has to",
+                "have to",
+                "having to"
+              ]
+            },
+            {
+              "id": "p3q4",
+              "prompt": "We ____ visit our cousins tomorrow. We already made a plan.",
+              "options": [
+                "is going to",
+                "are going to",
+                "going to"
+              ]
+            },
+            {
+              "id": "p3q5",
+              "prompt": "____ you going to stay at a hotel?",
+              "options": [
+                "Is",
+                "Do",
+                "Are"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "part-4",
+          "title": "Elige la respuesta más adecuada para cada situación.",
+          "questions": [
+            {
+              "id": "p4q1",
+              "prompt": "At the front desk: “Good evening. I ____ a reservation.”",
+              "options": [
+                "make to",
+                "am",
+                "have"
+              ]
+            },
+            {
+              "id": "p4q2",
+              "prompt": "“Could you ____ the bill, please?”",
+              "options": [
+                "check",
+                "checking",
+                "checked"
+              ]
+            },
+            {
+              "id": "p4q3",
+              "prompt": "“Which room is mine?” “____”",
+              "options": [
+                "At seven.",
+                "Room twelve.",
+                "For two nights."
+              ]
+            },
+            {
+              "id": "p4q4",
+              "prompt": "“How much is the room?” “____”",
+              "options": [
+                "It’s on the first floor.",
+                "It’s on Friday.",
+                "It’s forty dollars."
+              ]
+            },
+            {
+              "id": "p4q5",
+              "prompt": "“Is breakfast included?” “____”",
+              "options": [
+                "Yes, it is.",
+                "Yes, I do.",
+                "Yes, we are."
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
