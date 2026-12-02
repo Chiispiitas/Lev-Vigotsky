@@ -1,0 +1,172 @@
+[
+  {
+    "id": "AccountingAccess",
+    "displayName": "Accesos contables",
+    "fields": [
+      {
+        "key": "title",
+        "type": "TEXT",
+        "displayName": "title"
+      },
+      {
+        "key": "role",
+        "type": "TEXT",
+        "displayName": "role"
+      },
+      {
+        "key": "companyId",
+        "type": "TEXT",
+        "displayName": "companyId"
+      },
+      {
+        "key": "salt",
+        "type": "TEXT",
+        "displayName": "salt"
+      },
+      {
+        "key": "verifier",
+        "type": "TEXT",
+        "displayName": "verifier"
+      }
+    ],
+    "permissions": {
+      "read": "ADMIN",
+      "insert": "ADMIN",
+      "update": "ADMIN",
+      "remove": "ADMIN"
+    }
+  },
+  {
+    "id": "AccountingSessions",
+    "displayName": "Sesiones de contabilidad",
+    "fields": [
+      {
+        "key": "title",
+        "type": "TEXT",
+        "displayName": "title"
+      },
+      {
+        "key": "accountId",
+        "type": "TEXT",
+        "displayName": "accountId"
+      },
+      {
+        "key": "expires",
+        "type": "NUMBER",
+        "displayName": "expires"
+      }
+    ],
+    "permissions": {
+      "read": "ADMIN",
+      "insert": "ADMIN",
+      "update": "ADMIN",
+      "remove": "ADMIN"
+    }
+  },
+  {
+    "id": "AccountingAttempts",
+    "displayName": "Límites de acceso",
+    "fields": [
+      {
+        "key": "title",
+        "type": "TEXT",
+        "displayName": "title"
+      },
+      {
+        "key": "expires",
+        "type": "NUMBER",
+        "displayName": "expires"
+      }
+    ],
+    "permissions": {
+      "read": "ADMIN",
+      "insert": "ADMIN",
+      "update": "ADMIN",
+      "remove": "ADMIN"
+    }
+  },
+  {
+    "id": "AccountingCompanies",
+    "displayName": "Empresas contables",
+    "fields": [
+      {
+        "key": "title",
+        "type": "TEXT",
+        "displayName": "title"
+      },
+      {
+        "key": "profile",
+        "type": "OBJECT",
+        "displayName": "profile"
+      }
+    ],
+    "permissions": {
+      "read": "ADMIN",
+      "insert": "ADMIN",
+      "update": "ADMIN",
+      "remove": "ADMIN"
+    }
+  },
+  {
+    "id": "AccountingEvents",
+    "displayName": "Operaciones contables",
+    "fields": [
+      {
+        "key": "title",
+        "type": "TEXT",
+        "displayName": "title"
+      },
+      {
+        "key": "companyId",
+        "type": "TEXT",
+        "displayName": "companyId"
+      },
+      {
+        "key": "revision",
+        "type": "NUMBER",
+        "displayName": "revision"
+      },
+      {
+        "key": "author",
+        "type": "TEXT",
+        "displayName": "author"
+      },
+      {
+        "key": "command",
+        "type": "OBJECT",
+        "displayName": "command"
+      },
+      {
+        "key": "postedAt",
+        "type": "TEXT",
+        "displayName": "postedAt"
+      },
+      {
+        "key": "commandId",
+        "type": "TEXT",
+        "displayName": "commandId"
+      },
+      {
+        "key": "companyName",
+        "type": "TEXT",
+        "displayName": "companyName"
+      },
+      {
+        "key": "checkpoint",
+        "type": "BOOLEAN",
+        "displayName": "checkpoint"
+      },
+      {
+        "key": "snapshot",
+        "type": "OBJECT",
+        "displayName": "snapshot"
+      }
+    ],
+    "permissions": {
+      "read": "ADMIN",
+      "insert": "ADMIN",
+      "update": "ADMIN",
+      "remove": "ADMIN"
+    }
+  }
+]

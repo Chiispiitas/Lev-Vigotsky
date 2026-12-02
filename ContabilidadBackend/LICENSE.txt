@@ -1,0 +1,4 @@
+Contabilidad Lev Vigotsky
+Copyright © 2026 Unidad Educativa Particular Lev Vigotsky. Todos los derechos reservados.
+
+El código original y los recursos propios de esta aplicación están destinados al uso interno de la institución. La distribución pública del frontend permite su acceso mediante el navegador. La reproducción, redistribución o explotación por terceros requiere autorización de la institución. Las dependencias y los recursos de terceros conservan sus licencias respectivas.
