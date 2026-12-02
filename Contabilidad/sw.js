@@ -1,4 +1,4 @@
-const CACHE = "lev-contabilidad-shell-veronica-v7";
+const CACHE = "lev-contabilidad-shell-veronica-v8";
 const files = [
   "./",
   "./index.html",
@@ -32,6 +32,8 @@ const files = [
   "./sri-import.js",
   "./manifest.webmanifest",
   "./assets/finance.svg",
+  "./assets/login-student.png",
+  "./assets/login-teacher.png",
   "./assets/veronica-wordmark.woff2",
   "./assets/ueplv-owl.png",
   "./assets/veronica-192.png",

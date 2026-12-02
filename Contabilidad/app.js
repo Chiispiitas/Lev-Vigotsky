@@ -525,12 +525,49 @@ document.addEventListener("keydown", (e) => {
     quickSearch();
   }
 });
+function showLoginRole(role = "") {
+  const form = document.querySelector("#loginForm");
+  const choices = document.querySelector("#loginChoices");
+  if (!form || !choices) return;
+  const previousRole = form.elements.role.value;
+  const teacher = role === "teacher";
+  const { identifier, password, offline } = form.elements;
+  form.reset();
+  form.elements.role.value = role;
+  for (const row of form.querySelectorAll("[data-teacher-login]")) row.hidden = !teacher;
+  identifier.maxLength = teacher ? 13 : 10;
+  identifier.pattern = teacher ? "[0-9]{10}|[0-9]{13}" : "[0-9]{10}";
+  identifier.title = teacher ? "Ingrese su cédula o RUC." : "Ingrese los 10 dígitos de la cédula.";
+  document.querySelector("#loginIdentifierLabel").textContent = teacher ? "Cédula o RUC" : "Cédula";
+  password.required = teacher;
+  password.disabled = offline.disabled = !teacher;
+  password.type = "password";
+  const toggle = form.querySelector('[data-action="show-password"]');
+  toggle.textContent = "Mostrar";
+  toggle.setAttribute("aria-pressed", "false");
+  document.querySelector("#loginError").hidden = true;
+  choices.hidden = Boolean(role);
+  form.hidden = !role;
+  if (role) {
+    const heading = document.querySelector("#loginFormTitle");
+    heading.textContent = teacher ? "Acceso docente" : "Acceso estudiante";
+    heading.focus();
+  } else {
+    choices.querySelector('[data-id="' + previousRole + '"]')?.focus();
+  }
+}
 async function handle(a) {
   const action = a.dataset.action,
     id = a.dataset.id || "",
     c = record?.company;
   if (busy || switching) return;
   switch (action) {
+    case "login-role":
+      showLoginRole(id);
+      break;
+    case "login-back":
+      showLoginRole();
+      break;
     case "show-password": {
       const input = document.querySelector('[name="password"]');
       const reveal = input.type === "password";
@@ -844,7 +881,7 @@ document.addEventListener("click", (e) => {
 document.addEventListener("submit", async (e) => {
   if (!["loginForm", "commandForm"].includes(e.target.id)) return;
   e.preventDefault();
-  if (busy) return;
+  if (busy || e.target.hidden) return;
   busy = true;
   const form = e.target,
     button = form.querySelector('[type="submit"]');
@@ -907,22 +944,6 @@ document.addEventListener("input", (e) => {
   if (input.form?.id === "commandForm") refreshTotals(input.form, record.company);
 });
 document.addEventListener("change", (e) => {
-  if (e.target.name === "role" && e.target.form?.id === "loginForm") {
-    const form = e.target.form, teacher = form.elements.role.value === "teacher";
-    for (const row of form.querySelectorAll("[data-teacher-login]")) row.hidden = !teacher;
-    const {identifier,password,offline} = form.elements;
-    identifier.maxLength = teacher ? 13 : 10;
-    identifier.pattern = teacher ? "[0-9]{10}|[0-9]{13}" : "[0-9]{10}";
-    identifier.title = teacher ? "Ingrese su cédula o RUC." : "Ingrese los 10 dígitos de la cédula.";
-    if (!teacher && identifier.value.length > 10) identifier.value = "";
-    password.required = teacher;
-    password.disabled = offline.disabled = !teacher;
-    if (!teacher) {
-      password.value = "";
-      offline.checked = false;
-    }
-    document.querySelector("#loginError").hidden = true;
-  }
   const input = e.target,
     f = input.form,
     c = record?.company;

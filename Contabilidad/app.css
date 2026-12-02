@@ -1196,148 +1196,183 @@ dialog::backdrop {
   font-size: 1.45rem;
 }
 .login {
+  --login-width: 1180px;
+  --login-gutter: clamp(1.2rem, 5vw, 4.5rem);
   min-height: 100svh;
-  display: grid;
-  grid-template-columns: minmax(0, 1.14fr) minmax(330px, 0.86fr);
-  background: #fff;
+  background: #f7f8f3;
+  color: #21392f;
 }
-.login-art {
-  grid-column: 1;
-  grid-row: 1;
-  display: grid;
-  grid-template-rows: auto 1fr auto;
+.login-school {
+  background: #203d35;
+  color: #fff;
+}
+.login-school-inner {
+  display: flex;
   align-items: center;
-  background: #e5eddf;
-  padding: clamp(2rem, 5vw, 6rem);
-  gap: 2.1rem;
-  color: #233e31;
+  gap: .95rem;
+  max-width: var(--login-width);
+  margin: auto;
+  padding: .72rem var(--login-gutter);
+}
+.login-school img {
+  width: 52px;
+  height: 52px;
+  flex: none;
+  object-fit: contain;
+}
+.login-school p {
+  font-size: .9rem;
+  line-height: 1.32;
+  color: #dce8df;
+}
+.login-school strong {
+  display: block;
+  font-size: 1.1rem;
+  color: #fff;
+}
+.login-layout {
+  max-width: var(--login-width);
+  margin: auto;
+  padding: clamp(2rem, 8vh, 6rem) var(--login-gutter);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .9fr);
+  align-items: start;
+  gap: clamp(1.8rem, 7vw, 7rem);
+}
+.login-content {
+  min-width: 0;
+  padding: clamp(.3rem, 2vw, 1.5rem) 0;
+}
+.login-wordmark {
+  margin-bottom: clamp(2rem, 4.5vw, 3.6rem);
 }
 .login-wordmark h1 {
   display: grid;
-  gap: 0.65rem;
-  font:
-    650 clamp(2.85rem, 6.15vw, 6.6rem)/1.05 "Verónica Wordmark",
-    Georgia,
-    serif;
-  letter-spacing: 0.005em;
+  gap: .6rem;
+  font: 650 clamp(2rem, 5.15vw, 4.75rem)/1.05 "Verónica Wordmark", Georgia, serif;
+  letter-spacing: .005em;
 }
 .login-wordmark span {
-  font-family: "Segoe UI", sans-serif;
-  font-size: 0.8rem;
+  font: 650 .74rem/1.3 "Segoe UI", sans-serif;
+  letter-spacing: .29em;
+}
+.login-content h2 {
+  margin: 0 0 .9rem;
+  font-size: 1.25rem;
   font-weight: 650;
-  letter-spacing: 0.29em;
+  letter-spacing: -.035em;
+}
+.login-roles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .75rem;
+}
+.login-roles button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: space-between;
+  align-items: center;
+  gap: .6rem .3rem;
+  min-height: 138px;
+  padding: clamp(.8rem, 2vw, 1.4rem);
+  background: #e5eddf;
+  color: #244a39;
+  font-size: clamp(1rem, 1.75vw, 1.35rem);
+  font-weight: 650;
+  text-align: left;
+}
+.login-roles button:hover {
+  background: #d8e6d4;
+}
+.login-roles img {
+  grid-column: 1 / -1;
+  display: block;
+  width: 45px;
+  height: 45px;
+}
+.login-arrow {
+  font-size: 1.2rem;
+  line-height: 1;
+}
+.login-art {
+  display: grid;
+  align-content: center;
+  gap: 1.25rem;
+  margin: 0;
+  padding: clamp(1.35rem, 3.75vw, 3.8rem);
+  aspect-ratio: 1;
+  background: #e5eddf;
+  color: #335044;
 }
 .login-image {
   display: block;
   width: 100%;
   height: auto;
-  max-height: 48svh;
+  max-height: 340px;
   object-fit: contain;
 }
-.program-name {
-  font-size: 0.9rem;
-  max-width: 24rem;
+.login-art figcaption {
+  max-width: 28ch;
+  margin-inline: auto;
+  text-align: center;
+  text-wrap: balance;
+  font-size: .88rem;
   line-height: 1.45;
-}
-.login-form {
-  grid-column: 2;
-  grid-row: 1;
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  gap: 2rem;
-  padding: clamp(2rem, 4.5vw, 5.5rem);
-}
-.school-name {
-  font-size: 0.95rem;
-  font-weight: 600;
-  line-height: 1.3;
-  max-width: 17rem;
-}
-.login-content {
-  width: min(100%, 26rem);
-  margin: auto;
-}
-.login-content h2 {
-  font-size: clamp(2.3rem, 3.5vw, 3.5rem);
-  font-weight: 550;
-  letter-spacing: -0.06em;
-  margin: 0 0 2rem;
 }
 .login-content form {
   display: grid;
-  gap: 1.2rem;
+  gap: 1rem;
 }
-.login-roles {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .5rem 1.25rem;
+.login-content form h2 {
   margin: 0;
-  padding: 0;
 }
-.login-roles legend {
-  margin-bottom: .35rem;
-  font-size: .85rem;
-}
-.login-roles label {
-  display: flex;
+.login-back {
+  justify-self: start;
+  display: inline-flex;
   align-items: center;
-  gap: .35rem;
+  gap: .45rem;
+  min-height: 44px;
+  padding: .25rem .35rem;
+  color: #275a48;
+  font-weight: 650;
 }
-.login-roles input[type="radio"] {
-  min-height: auto;
-  width: auto;
-  accent-color: var(--navy);
+.login-back:hover {
+  text-decoration: underline;
+  text-underline-offset: .2em;
 }
-.login-content input:not([type="checkbox"]):not([type="radio"]) {
+.login-content input:not([type="checkbox"]):not([type="hidden"]),
+.login .enter {
   min-height: 48px;
 }
 .login .password input {
   background: transparent;
 }
-.login .enter {
-  min-height: 48px;
-}
-.school-footer {
-  font-size: 0.82rem;
-  color: var(--mute);
+.login-error {
+  margin-top: .9rem;
+  color: #9b2d32;
 }
 @media (max-width: 720px) {
-  .login {
-    display: flex;
-    flex-direction: column;
-  }
-  .login-art {
-    order: -1;
-    display: grid;
-    grid-template-columns: 1.4fr 1fr;
-    grid-template-rows: auto;
-    min-height: 9rem;
-    padding: 1.3rem 1.35rem;
-    gap: 0.7rem;
-  }
-  .login-image {
-    max-height: 100px;
-    grid-column: 2;
-    grid-row: 1;
+  .login-layout {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 520px;
+    gap: 1.65rem;
+    padding-block: 1.7rem 2rem;
   }
   .login-wordmark h1 {
-    font-size: clamp(1.55rem, 7.45vw, 3.25rem);
+    font-size: clamp(2.25rem, 9.5vw, 3.75rem);
   }
-  .login-wordmark span {
-    font-size: 0.62rem;
+  .login-roles button {
+    min-height: 114px;
   }
-  .program-name {
-    display: none;
+  .login-art {
+    aspect-ratio: auto;
+    padding: 1.2rem;
   }
-  .login-form {
-    min-height: 0;
-    flex: 1;
-    padding: 1.45rem;
-    gap: 2rem;
+  .login-image {
+    max-height: 178px;
   }
-  .login-content {
-    margin: auto;
+  .login-art figcaption {
+    font-size: .79rem;
   }
   .sidebar .brand {
     display: flex;

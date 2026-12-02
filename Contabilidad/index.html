@@ -57,23 +57,34 @@
   <body>
     <div id="app">
       <main class="login">
-        <header class="login-art">
-          <div class="login-wordmark"><h1>VERÓNICA <span>SOFTWARE CONTABLE</span></h1></div>
-          <img class="login-image" src="./assets/finance.svg" alt="" width="880" height="665">
-          <p class="program-name">Bachillerato Técnico Polivalente en Contabilidad y Administración</p>
+        <header class="login-school">
+          <div class="login-school-inner">
+            <img src="./assets/ueplv-owl.png" alt="" width="52" height="52" />
+            <p>Unidad Educativa Particular <strong>Lev Vigotsky</strong></p>
+          </div>
         </header>
-        <section class="login-form">
-          <div class="school-name">Unidad Educativa Particular Lev Vigotsky</div>
+        <div class="login-layout">
           <div class="login-content">
-            <h2>Iniciar sesión</h2>
-            <form id="loginForm">
-              <fieldset class="login-roles">
-                <legend>Tipo de acceso</legend>
-                <label><input type="radio" name="role" value="student" checked /> Estudiante</label>
-                <label><input type="radio" name="role" value="teacher" /> Docente</label>
-              </fieldset>
+            <div class="login-wordmark"><h1>VERÓNICA <span>SOFTWARE CONTABLE</span></h1></div>
+            <section id="loginChoices" aria-labelledby="loginChoiceTitle">
+              <h2 id="loginChoiceTitle">Elige tu acceso</h2>
+              <div class="login-roles">
+                <button type="button" data-action="login-role" data-id="student" aria-controls="loginForm">
+                  <img src="./assets/login-student.png" alt="" width="45" height="45" />
+                  <span>Estudiante</span><span class="login-arrow" aria-hidden="true">→</span>
+                </button>
+                <button type="button" data-action="login-role" data-id="teacher" aria-controls="loginForm">
+                  <img src="./assets/login-teacher.png" alt="" width="45" height="45" />
+                  <span>Docente</span><span class="login-arrow" aria-hidden="true">→</span>
+                </button>
+              </div>
+            </section>
+            <form id="loginForm" aria-labelledby="loginFormTitle" hidden>
+              <button type="button" class="login-back" data-action="login-back"><span aria-hidden="true">←</span> Volver</button>
+              <h2 id="loginFormTitle" tabindex="-1"></h2>
+              <input type="hidden" name="role" />
               <label
-                >Cédula o RUC<input
+                ><span id="loginIdentifierLabel">Cédula</span><input
                   name="identifier"
                   inputmode="numeric"
                   autocomplete="username"
@@ -98,13 +109,16 @@
                 ><input type="checkbox" name="offline" disabled />Habilitar acceso sin conexión en este
                 dispositivo</label
               >
-              <p id="loginError" role="alert" hidden></p>
               <button class="primary enter" type="submit">Ingresar</button>
             </form>
+            <p id="loginError" class="login-error" role="alert" hidden></p>
             <noscript>Active JavaScript en su navegador para acceder.</noscript>
           </div>
-          <div class="school-footer">Manta, Ecuador</div>
-        </section>
+          <figure class="login-art">
+            <img class="login-image" src="./assets/finance.svg" alt="" width="880" height="665" />
+            <figcaption>Bachillerato Técnico Polivalente en Contabilidad y Administración</figcaption>
+          </figure>
+        </div>
       </main>
     </div>
     <dialog id="editor" aria-labelledby="dialogTitle"></dialog>
