@@ -65,29 +65,23 @@ async function getAccount(db, token, time) {
 }
 
 async function companyList(db, account) {
-  let rows = [];
+  const own = await db.get(tables.companies, account.companyId);
+  const rows = new Map(own ? [[own._id, {row:own}]] : []);
   if (account.role === 'teacher') {
     for (let offset = 0; ; offset += 100) {
-      const page = await db.list(tables.companies, {}, ascending('_id'), 100, offset);
-      rows.push(...page.filter(row => row._id === account.companyId));
-      if (page.length < 100) break;
-    }
-    for (let offset = 0; ; offset += 100) {
       const students = await db.list(tables.accounts, {role:'student'}, ascending('_id'), 100, offset);
-      for (const id of new Set(students.map(student => student.companyId))) {
-        if (rows.some(row => row._id === id)) continue;
+      for (const {companyId:id,title} of students) {
+        if (rows.has(id)) continue;
         const row = await db.get(tables.companies, id);
-        if (row) rows.push(row);
+        if (row) rows.set(id, {row, studentName:title});
       }
       if (students.length < 100) break;
     }
-  } else {
-    const company = await db.get(tables.companies, account.companyId);
-    if (company) rows = [company];
   }
-  return Promise.all(rows.map(async row => {
+  return Promise.all([...rows.values()].map(async ({row,studentName}) => {
     const [last] = await db.list(tables.events, {companyId:row._id}, descending('revision'), 1);
-    return {id:row._id, name:last?.companyName || row.title, canEdit:row._id === account.companyId};
+    return {id:row._id, name:last?.companyName || row.title, canEdit:row._id === account.companyId,
+      ...(studentName ? {studentName} : {})};
   }));
 }
 

@@ -63,6 +63,11 @@ function selectedLabel() {
     record?.company.profile?.name || session?.companies.find((c) => c.id === companyId)?.name || "Mi empresa"
   );
 }
+function companyOptionLabel(company) {
+  const name = company.id === companyId ? selectedLabel() : company.name;
+  const student = company.studentName?.trim();
+  return student && student !== name ? student + " · " + name : name;
+}
 function syncLabel() {
   return record?.conflict
     ? "Cambios en conflicto"
@@ -111,7 +116,7 @@ function shell() {
     btn("Cerrar sesión", "logout", "", "") +
     '</div></aside><main class="main"><header class="topbar"><button type="button" class="secondary menu-toggle" aria-expanded="false" aria-controls="sidebar" data-action="menu">Menú</button><label class="workspace-select"><span>Empresa</span><select id="companyChoice" aria-label="Seleccionar empresa">' +
     session.companies
-      .map((c) => opt(c.id, c.id === companyId ? selectedLabel() : c.name, companyId))
+      .map((c) => opt(c.id, companyOptionLabel(c), companyId))
       .join("") +
     '</select></label><div class="header-tools"><button class="global-search" type="button" data-action="search" aria-label="Buscar en la empresa" title="Buscar en la empresa"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></button><span class="sync" role="status">' +
     h(syncLabel()) +
@@ -160,7 +165,8 @@ function render() {
   const status = document.querySelector(".sync");
   if (status) status.textContent = syncLabel();
   const opt = document.querySelector("#companyChoice")?.selectedOptions[0];
-  if (opt) opt.textContent = selectedLabel();
+  const chosen = session.companies.find((company) => company.id === companyId);
+  if (opt && chosen) opt.textContent = companyOptionLabel(chosen);
 }
 function nav(key, sub = "", push = true) {
   if (!Object.hasOwn(pages, key)) key = "home";
