@@ -1,4 +1,4 @@
-const CACHE = "lev-contabilidad-shell-veronica-v3";
+const CACHE = "lev-contabilidad-shell-veronica-v4";
 const files = [
   "./",
   "./index.html",

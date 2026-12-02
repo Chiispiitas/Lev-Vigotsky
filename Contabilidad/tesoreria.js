@@ -21,14 +21,27 @@ const moneyWords=n=>{
     return text+(x%scale?' '+cardinal(x%scale):'');};
   const cents=Math.round(n*100);return cardinal(Math.floor(cents/100)).toUpperCase()+' CON '+String(cents%100).padStart(2,'0')+'/100';
 };
-function printCheque(row,layout) {
+function englishChequeAmount(amount) {
+  const units=["zero","one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve","thirteen","fourteen","fifteen","sixteen","seventeen","eighteen","nineteen"];
+  const tens=["","","twenty","thirty","forty","fifty","sixty","seventy","eighty","ninety"];
+  const scales=[[1e12,"trillion"],[1e9,"billion"],[1e6,"million"],[1000,"thousand"],[100,"hundred"]];
+  function words(n) {
+    for (const [scale,label] of scales) if(n>=scale) return words(Math.floor(n/scale))+" "+label+(n%scale?" "+words(n%scale):"");
+    if(n<20) return units[n];
+    return tens[Math.floor(n/10)]+(n%10?"-"+units[n%10]:"");
+  }
+  const cents=Math.round(amount*100);
+  return words(Math.floor(cents/100)).toUpperCase()+" AND "+String(cents%100).padStart(2,"0")+"/100";
+}
+function printCheque(row,layout,language) {
   const w=window.open('','_blank','popup,width=840,height=530');
   if(!w)throw new Error('Permita abrir la ventana de impresión.');
   w.opener=null;
   const x={...defaults,...layout};
   const span=(key,text)=>'<div style="position:absolute;left:'+Number(x[key+'X'])+'mm;top:'+Number(x[key+'Y'])+'mm">'+h(text)+'</div>';
-  w.document.write('<!doctype html><html lang="es"><meta charset="utf-8"><title>Cheque '+h(row.number)+'</title><style>@page{size:'+Number(x.width)+'mm '+Number(x.height)+'mm;margin:0}html,body{margin:0;font:11pt Arial}main{position:relative;width:'+Number(x.width)+'mm;height:'+Number(x.height)+'mm;overflow:hidden}</style><main>'+
-    span('date',row.date.split('-').reverse().join('/'))+span('payee',row.contactName)+span('amount',Number(row.amount).toFixed(2))+span('words',moneyWords(row.amount))+'</main></html>');
+  const english=language==="en";
+  w.document.write('<!doctype html><html lang="'+(english?'en':'es')+'"><meta charset="utf-8"><title>Cheque '+h(row.number)+'</title><style>@page{size:'+Number(x.width)+'mm '+Number(x.height)+'mm;margin:0}html,body{margin:0;font:11pt Arial}main{position:relative;width:'+Number(x.width)+'mm;height:'+Number(x.height)+'mm;overflow:hidden}</style><main>'+
+    span('date',row.date.split('-').reverse().join('/'))+span('payee',row.contactName)+span('amount',Number(row.amount).toFixed(2))+span('words',english?englishChequeAmount(row.amount):moneyWords(row.amount))+'</main></html>');
   w.document.close();w.focus();w.print();
 }
 export function inspectBooks(s) {
@@ -169,7 +182,7 @@ export async function openTreasury({company,companyId,save,readOnly,kind}) {
       }
       if(mode==='clearCheque'||mode==='printCheque'){
         const eligible=cheques().filter(c=>!c.reversedBy && (mode==='printCheque'?c.direction==='issued':!company.reconciliations.some(r=>r.account===c.account && r.lines.includes(c.id))));
-        form(select('id','Cheque',selected(eligible,c=>c.id,c=>c.number+' · '+c.contactName+' · '+usd(c.amount)+(c.clearedOn?' · Cobrado':'')))+(mode==='clearCheque'?select('clear','Estado',options({yes:'Cobrado',no:'En tránsito'}))+dateInput('date','Fecha de cobro'):''),
+        form(select('id','Cheque',selected(eligible,c=>c.id,c=>c.number+' · '+c.contactName+' · '+usd(c.amount)+(c.clearedOn?' · Cobrado':'')))+(mode==='clearCheque'?select('clear','Estado',options({yes:'Cobrado',no:'En tránsito'}))+dateInput('date','Fecha de cobro'):select('language','Idioma de impresión',options({es:'Español',en:'English'}))),
           mode==='clearCheque'?'Guardar estado':'Imprimir en formulario preimpreso');
       }
       if(mode==='chequeLayout'){
@@ -193,7 +206,7 @@ export async function openTreasury({company,companyId,save,readOnly,kind}) {
     e.preventDefault();if(active)return;const f=e.target, p=Object.fromEntries(new FormData(f));const btn=f.querySelector('[type=submit]');
     active=true;btn.disabled=true;note('');
     try {
-      if(mode==='printCheque'){printCheque(cheques().find(c=>c.id===p.id)||(()=>{throw new Error('Seleccione un cheque emitido.');})(),company.chequeLayout);return;}
+      if(mode==='printCheque'){printCheque(cheques().find(c=>c.id===p.id)||(()=>{throw new Error('Seleccione un cheque emitido.');})(),company.chequeLayout,p.language);return;}
       if(readOnly)throw new Error('Empresa de consulta.');
       if(mode==='restore'){
         if(!p.file?.size)throw new Error('Seleccione un respaldo de libros.');
