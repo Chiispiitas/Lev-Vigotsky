@@ -91,7 +91,7 @@ export function openFiscalDialog(
     (readOnly
       ? ""
       : '<button type="button" class="secondary" data-query>Consultar al SRI</button>') +
-    '<button type="button" hidden class="secondary" data-download>Descargar autorización</button></p></section><p role="alert" hidden></p></div>';
+    '<button type="button" hidden class="secondary" data-download>Descargar autorización</button></p><p hidden data-official><a href="https://srienlinea.sri.gob.ec/comprobantes-electronicos-internet/publico/validezComprobantes.jsf" target="_blank" rel="noopener noreferrer">Verificar en el portal del SRI</a></p></section><p role="alert" hidden></p></div>';
   document.body.append(dialog);
   dialog.showModal();
   let signed = "",
@@ -149,7 +149,7 @@ export function openFiscalDialog(
     const status = find("[data-status]");
     status.textContent = [
       statuses[result.status] || result.status,
-      result.authorizationNumber,
+      result.authorizationNumber || result.accessKey,
       result.authorizedAt,
       ...(result.messages || []),
     ]
@@ -165,6 +165,7 @@ export function openFiscalDialog(
     setReady("");
     find("[data-status]").textContent = "";
     find("[data-download]").hidden = true;
+    find("[data-official]").hidden = environment.value !== "2";
     const upload = find("[name=signed]");
     if (upload) upload.value = "";
   }

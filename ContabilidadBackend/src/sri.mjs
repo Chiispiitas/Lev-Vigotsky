@@ -21,8 +21,18 @@ function asBase64(xml) {
   return btoa(binary);
 }
 async function boundedText(response,cap) {
-  const reader = response.body?.getReader();
-  if (!reader) throw Error('Respuesta vacía');
+  // Wix hosting may supply the Node fetch implementation instead of a Web stream.
+  if (!response.body) throw Error('Respuesta vacía');
+  if (typeof response.body.getReader !== 'function') {
+    const decoder = new TextDecoder(); let bytes = 0, value = '';
+    for await (const part of response.body) {
+      bytes += part.length;
+      if (bytes > cap) throw Error('Respuesta demasiado grande');
+      value += decoder.decode(part,{stream:true});
+    }
+    return value + decoder.decode();
+  }
+  const reader = response.body.getReader();
   const decoder = new TextDecoder(); let size=0, result='';
   while (true) {
     const chunk = await reader.read();
@@ -32,27 +42,41 @@ async function boundedText(response,cap) {
     result += decoder.decode(chunk.value,{stream:true});
   }
 }
-async function fetchText(url,options,request) {
-  const controller = new AbortController(), timer = setTimeout(()=>controller.abort(),12000);
+async function fetchText(url,options,request,timeout=12000) {
+  const controller = new AbortController(), timer = setTimeout(()=>controller.abort(),timeout);
   try {
     const response = await request(url,{...options,redirect:'error',signal:controller.signal});
     if (!response.ok) throw Error('SRI HTTP '+response.status);
     return await boundedText(response,700000);
   } finally { clearTimeout(timer); }
 }
+const pause = ms => new Promise(resolve=>setTimeout(resolve,ms));
+async function readService(url,options,request) {
+  try { return await fetchText(url,options,request,6500); }
+  catch {
+    await pause(350);
+    return fetchText(url,options,request,6500);
+  }
+}
 async function soapCall(environment, operation, parameter, request) {
   const {service,ns,operation:method,parameter:name} = services[operation];
   const body = '<?xml version="1.0" encoding="UTF-8"?>' +
     '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" xmlns:w="http://ec.gob.sri.ws.' + ns + '">' +
     '<s:Body><w:' + method + '><' + name + '>' + parameter + '</' + name + '></w:' + method + '></s:Body></s:Envelope>';
-  return fetchText(urlFor(environment,service),{method:'POST',headers:{'Content-Type':'text/xml; charset=UTF-8',SOAPAction:'""'},body},request);
+  const options = {method:'POST',headers:{'Content-Type':'text/xml; charset=UTF-8',SOAPAction:'""'},body};
+  return operation === 'authorization' ? readService(urlFor(environment,service),options,request) :
+    fetchText(urlFor(environment,service),options,request);
 }
 export async function checkSriServices(request=fetch) {
-  const results = await Promise.all(Object.keys(fixedHosts).flatMap(environment => Object.entries(services).map(async ([operation, config])=>{
+  const results = await Promise.all(Object.keys(fixedHosts).flatMap((environment,i) => Object.entries(services).map(async ([operation, config],j)=>{
     try {
-      const definition = await fetchText(urlFor(environment,config.service)+'?wsdl',{method:'GET'},request);
-      return {environment,operation,reachable:definition.includes('http://schemas.xmlsoap.org/wsdl/') && definition.includes(config.operation)};
-    } catch { return {environment,operation,reachable:false}; }
+      await pause((i + 2*j) * 220);
+      const definition = await readService(urlFor(environment,config.service)+'?wsdl',{method:'GET'},request);
+      const reachable = definition.includes('http://schemas.xmlsoap.org/wsdl/') && definition.includes(config.operation);
+      return reachable ? {environment,operation,reachable} : {environment,operation,reachable,reason:'La respuesta no contiene el WSDL del SRI.'};
+    } catch (error) {
+      return {environment,operation,reachable:false,reason:String(error?.cause?.code || error?.message || 'Sin respuesta').slice(0,120)};
+    }
   })));
   return {services:results};
 }
