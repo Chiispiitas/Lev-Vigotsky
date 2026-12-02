@@ -1,5 +1,6 @@
 import { applyCommand, itemPrice, remainingOrderLines, reports } from "./engine.js";
 import { h, usd, qty, humanDate, day, opt, table, CSV, contactName } from "./presentation.js";
+import { formatButtons, connectFormats } from "./report-export.js";
 import { addLine } from "./forms.js";
 
 const reportKinds = {
@@ -147,19 +148,22 @@ export function openCommerce({action,id,company,readOnly,save,refresh,form:origi
     body.innerHTML='<form class="form-grid no-print">'+select("report","Reporte",options(Object.entries(kinds), selectedReport))+
       (showDates?date("from","Desde","")+date("to","Hasta",day()):"")+
       (showParty?select("contactId",id==="sale"?"Cliente":"Proveedor",opt("","Todos")+company.contacts.map(x=>opt(x.id,x.name)).join("")):"")+
-      input("query","Buscar",'type="search"')+'</form><div data-result></div><div class="dialog-actions no-print"><button type="button" class="secondary" data-csv>Exportar CSV</button><button type="button" class="secondary" data-print>Imprimir</button></div>';
+      input("query","Buscar",'type="search"')+'</form><div data-result></div><div class="dialog-actions no-print"><button type="button" class="secondary" data-csv>Exportar CSV</button>'+formatButtons+'<button type="button" class="secondary" data-print>Imprimir</button></div>';
     const form=body.querySelector("form"),result=body.querySelector("[data-result]");
-    let report;
+    let report, downloadModel;
     const render=()=>{
       const p=Object.fromEntries(new FormData(form));
-      if(p.from&&p.to&&p.to<p.from){result.textContent="Revise el intervalo.";report=null;return;}
+      if(p.from&&p.to&&p.to<p.from){result.textContent="Revise el intervalo.";report=null;downloadModel=null;return;}
       report=commercialReport(company,id,p);
+      const metadata=[["Empresa", company.profile.name],["Desde",p.from],["Hasta",p.to],["Tercero",p.contactId?contactName(company,p.contactId):""],["Búsqueda",p.query]].filter(r=>r[1]);
+      downloadModel={title:kinds[p.report],filename:"reporte-"+p.report,meta:metadata,tables:[report]};
       const caption=[company.profile?.name,kinds[p.report],p.from,p.to].filter(Boolean).join(" · ");
       result.innerHTML='<h3>'+h(caption)+'</h3>'+table(report.head,report.rows.map(row=>row.map((v,i)=>report.currency.includes(i)?usd(v):report.quantities.includes(i)?qty(v):h(v))));
     };
     form.oninput=render;form.onsubmit=e=>e.preventDefault();render();
     body.querySelector("[data-print]").onclick=()=>window.print();
     body.querySelector("[data-csv]").onclick=()=>report&&CSV("reporte-"+form.elements.report.value,[report.head.map(k=>k.replace(/^#/,"")),...report.rows]);
+    connectFormats(body,()=>downloadModel);
     dialog.showModal();return;
   }
   if(kind==="batch") {

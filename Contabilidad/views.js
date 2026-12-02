@@ -114,7 +114,7 @@ const paymentsTable = (c, ps) =>
     }),
     "No se han registrado pagos ni cobros.",
   );
-const reportTabs = [
+export const reportTabs = [
   ["trial", "Balance de comprobación"],
   ["ledger", "Libro mayor"],
   ["financial", "Estado de situación"],
@@ -431,7 +431,7 @@ export function renderView(state) {
           pages[page],
           "Contabilidad",
           (selected === "tax" ? btn("Preparar ATS", "ats") : "") +
-            btn("Exportar CSV", "csv") +
+            btn("Exportar CSV", "csv") + btn("Excel (.xlsx)","report-xlsx") + btn("Word (.docx)","report-docx") +
             btn("Imprimir", "print"),
         ) +
         tabs(reportTabs, selected) +

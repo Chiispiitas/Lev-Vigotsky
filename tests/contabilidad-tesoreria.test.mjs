@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createCompany,applyCommand,reports} from '../Contabilidad/engine.js';
+import {createCompany,applyCommand,reports,closingInterest} from '../Contabilidad/engine.js';
 import {statement,aging} from '../Contabilidad/portfolio.js';
 
 function book() {
@@ -69,4 +69,27 @@ test('Inicio de libros, modificación rastreable y protección de cuentas',()=>{
   b.post('accountSettings','remove',{code:'1.1.20',remove:true});
   assert.throws(()=>b.post('accountSettings','removeBank',{code:bank,remove:true}),/vinculada/);
   assert.throws(()=>b.post('accountingStart','newStart',{date:later}),/anteriores/);
+});
+for(const type of ['sale','purchase'])test('Cierre mensual con mora acordada, créditos y redondeo '+type,()=>{
+  const b=book(),offset=type==='sale'?'4.1.02':'5.2.01',common={type,date,contactId:'c',offset};
+  b.post('contact','c',{name:'Tercero',kind:'both'});
+  b.post('item','srv',{kind:'service',name:'Servicio',sku:'S',price:25.35,taxRate:0});
+  b.post(type,'bill',{contactId:'c',date,number:'001',dueDate:'2026-09-10',lines:[{itemId:'srv',qty:1,price:25.35}]});
+  const end='2026-09-30';
+  assert.deepEqual(closingInterest(b.s,type,end),[]);
+  b.post('interestTerms','terms',{...common,rate:2.5});
+  b.post('advance','a',{...common,date:'2026-09-20',account:bank,amount:1.15,memo:'Anticipo pendiente'});
+  b.post('payment','received',{documentId:'bill',account:bank,amount:4,date:'2026-09-21'});
+  const preview=closingInterest(b.s,type,end);
+  assert.equal(preview.length,1);assert.equal(preview[0].base,20.20);assert.equal(preview[0].amount,.51);
+  assert.deepEqual(closingInterest(b.s,type,'2026-09-28'),[]);
+  const close={type,date:end,confirmInterest:true,interestCount:1,interestTotal:.51};
+  const before=b.s;assert.throws(()=>b.post('subsidiaryClose','noConsent',{...close,confirmInterest:false}),/confirme/);
+  assert.throws(()=>b.post('subsidiaryClose','stale',{...close,interestTotal:.50}),/confirme/);assert.equal(b.s,before);
+  b.post('subsidiaryClose','close',close);
+  const charge=b.s.documents.at(-1);assert.ok(charge.auxiliary);assert.equal(charge.interestOrigin.documentId,'bill');assert.equal(charge.amount||charge.total,.51);
+  assert.deepEqual(closingInterest(b.s,type,end),[]);
+  assert.throws(()=>b.post('subsidiaryClose','again',close),/cerrada/);
+  const next=closingInterest(b.s,type,'2026-10-31');assert.equal(next.length,1);assert.equal(next[0].amount,.51);
+  b.post('interestTerms','zero',{...common,date:'2026-10-15',rate:0});assert.deepEqual(closingInterest(b.s,type,'2026-10-31'),[]);
 });

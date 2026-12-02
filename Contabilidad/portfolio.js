@@ -1,3 +1,4 @@
+import { formatButtons, connectFormats } from "./report-export.js";
 import { barcodeSvg } from "./documents.js";
 import { openDocumentsAt } from "./engine.js";
 import {
@@ -222,12 +223,12 @@ export function openPortfolio({ company, type, mode }) {
     '<input name="to" type="date" required value="' +
     today +
     '"></label>' + (byAge ? "" : '<label>Idioma<select name="language"><option value="es">Español</option><option value="en">English</option></select></label>') + '</form>' +
-    '<div data-report></div><div class="dialog-actions no-print"><button class="secondary" type="button" data-export>Exportar CSV</button><button class="primary" type="button" data-print>Imprimir</button></div>';
+    '<div data-report></div><div class="dialog-actions no-print"><button class="secondary" type="button" data-export>Exportar CSV</button>'+formatButtons+'<button class="primary" type="button" data-print>Imprimir</button></div>';
   const form = body.querySelector("form"),
     sheet = body.querySelector("[data-report]"),
     print = body.querySelector("[data-print]"),
     exporter = body.querySelector("[data-export]");
-  let csvRows = [],
+  let downloadModel, csvRows = [],
     filename = "";
   function refresh() {
     const to = form.elements.to.value,
@@ -242,7 +243,9 @@ export function openPortfolio({ company, type, mode }) {
     const heading = english ? "Account statement" : title;
     dialog.querySelector("h2").textContent = heading;
     print.disabled = exporter.disabled = !valid;
+    for(const button of body.querySelectorAll("[data-format]"))button.disabled=!valid;
     if (!valid) {
+      downloadModel=null;
       sheet.innerHTML =
         '<p class="empty">' +
         (contacts.length
@@ -298,11 +301,15 @@ export function openPortfolio({ company, type, mode }) {
         : []),
     ];
     filename = (byAge ? "antiguedad" : "estado-cuenta") + "-" + to;
+    const mainRows=byAge?record.rows:[...record.rows,["",english?"Closing balance":"Saldo al corte","","","",record.balance]];
+    downloadModel={title:heading,filename,meta,tables:[{head:record.headers,rows:mainRows},
+      ...(byAge&&record.detail.length?[{title:"Detalle de documentos",head:detailHeaders,rows:record.detail}]:[])]};
   }
   form.addEventListener("submit", (e) => e.preventDefault());
   form.addEventListener("change", refresh);
   print.onclick = () => window.print();
   exporter.onclick = () => CSV(filename, csvRows);
+  connectFormats(body,()=>downloadModel);
   refresh();
 }
 export function openShelfLabels(company) {

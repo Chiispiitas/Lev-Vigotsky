@@ -1,5 +1,5 @@
 import * as client from "./client.js";
-import { reports, itemPrice, provisionalType } from "./engine.js";
+import { reports, itemPrice, provisionalType, validCompanyLogo } from "./engine.js";
 import {
   h,
   usd,
@@ -19,7 +19,7 @@ import {
   CSV,
   download,
 } from "./presentation.js";
-import { groups, pages, renderView, reportData } from "./views.js";
+import { groups, pages, renderView, reportData, reportTabs } from "./views.js";
 import { formMarkup, formCommand, addLine, reconcileLines, refreshTotals } from "./forms.js";
 
 const app = document.querySelector("#app"),
@@ -426,9 +426,10 @@ function dataDetail(type, id) {
     const x = c.items.find((a) => a.id === id);
     if (!x) return;
     const balance = reports(c).inventory.find((i) => i.itemId === id);
+    const photo=validCompanyLogo(x.photo)?'<img class="company-logo-preview" src="'+h(x.photo)+'" alt="Foto de '+h(x.name)+'">':"";
     detail(
       x.name,
-      info([
+      photo + info([
         ["Código", x.sku],
         ["Clase", x.kind === "stock" ? "Producto" : "Servicio"],["Estado",x.archived?"Archivado":"Activo"],
         ["Categoría",x.category],["Proveedor preferido",x.supplierId?contactName(c,x.supplierId):""],
@@ -446,7 +447,7 @@ function dataDetail(type, id) {
       ]),
       readOnly()
         ? ""
-        : btn("Editar artículo", "edit-item", id) + btn(x.archived?"Reactivar":"Archivar","commerce-item",id) +
+        : btn("Editar artículo", "edit-item", id) + btn("Foto del artículo","item-photo",id) + btn(x.archived?"Reactivar":"Archivar","commerce-item",id) +
             (x.kind === "stock" ? btn("Ajustar existencias", "adjust", id) : ""),
     );
   }
@@ -501,6 +502,18 @@ function quickSearch() {
   input.focus();
 }
 document.addEventListener("keydown", (e) => {
+  const field=e.target, form=field.form;
+  if (e.key==="Enter" && !e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey &&
+      form?.id==="commandForm" && ["sale","purchase","order","quote","request"].includes(form.dataset.type) &&
+      field.matches("input:not([type=checkbox]):not([type=submit])")) {
+    const fields=[...form.querySelectorAll('input:not([type=hidden]),select,textarea,button[type=submit]')].filter(el=>!el.disabled && el.getClientRects().length);
+    const index=fields.indexOf(field);
+    if(index>=0 && fields[index+1]) {
+      e.preventDefault();
+      fields[index+1].focus();
+      return;
+    }
+  }
   if (
     (e.ctrlKey || e.metaKey) &&
     e.key.toLowerCase() === "k" &&
@@ -669,6 +682,15 @@ async function handle(a) {
     case "open-ride-xml": {
       const {openAuthorizedFile} = await import("./documents.js");openAuthorizedFile(c);break;
     }
+    case "item-photo": {
+      if(!readOnly()){
+        const item=c.items.find(x=>x.id===id);
+        if(item){const {openProductPhoto}=await import("./logo.js");
+          openProductPhoto(item,async command=>{const result=await save(command);dataDetail("item",id);return result;});
+        }
+      }
+      break;
+    }
     case "company-logo": {
       if (!readOnly()) {const {openCompanyLogo}=await import("./logo.js");openCompanyLogo(c,save);}
       break;
@@ -706,6 +728,15 @@ async function handle(a) {
         await mod.openSriImport({ company: c, save });
       }
       break;
+    case "report-xlsx":
+    case "report-docx": {
+      const tabName=reportTabs.find(([key])=>key===tab)||reportTabs[0];
+      const report=reportData(c,reports(c,asOf,reportFrom()),tabName[0],ledger,asOf);
+      const meta=[["Empresa",selectedLabel()],...(tabName[0]!=="financial" && fromDate ? [["Desde",fromDate]]:[]),["Corte",asOf],
+        ...(tabName[0]==="ledger"?[["Cuenta",(ledger||c.accounts[0]?.code)+" · "+accountName(c,ledger||c.accounts[0]?.code)]]:[])];
+      const {downloadReport}=await import("./report-export.js");
+      await downloadReport(action.slice(7),{title:tabName[1],filename:"informe-"+tabName[0]+"-"+asOf,meta,tables:[report]});break;
+    }
     case "csv": {
       const r = reports(c, asOf, reportFrom()),
         { head, rows } = reportData(c, r, tab, ledger, asOf);

@@ -86,3 +86,15 @@ test("report dates post returns and reversals in the correct period and import p
   assert.throws(()=>parseItemRows("desconocido\t1",f.c));
   assert.deepEqual(commercialReport(f.c,"inventory",{report:"minimum",to:date}).rows,[]);
 });
+
+test("item photos survive reload and edits, stay out of invoice snapshots, and can be removed",()=>{
+  const f=fixture(),b=f.post;
+  const image="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+  b("itemPhoto","photo",{itemId:"item",image});
+  assert.equal(JSON.parse(JSON.stringify(f.c)).items[0].photo,image);
+  b("item","edit",{...f.c.items[0],name:"Nuevo nombre"});assert.equal(f.c.items[0].photo,image);
+  b("purchase","p",orderData("P"));
+  assert.equal(JSON.stringify(f.doc("p")).includes("data:image"),false);
+  for(const bad of ["data:image/svg+xml,...",image+"A".repeat(17000)])assert.throws(()=>b("itemPhoto","bad",{itemId:"item",image:bad}));
+  b("itemPhoto","remove",{itemId:"item",image:""});assert.equal(f.c.items[0].photo,undefined);
+});

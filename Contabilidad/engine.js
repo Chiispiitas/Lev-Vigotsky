@@ -506,7 +506,7 @@ function accountSettings(s,p) {
   if(p.remove===true) {
     const inUse=initialAccounts.some(i=>i.code===a.code)||s.journals.some(j=>j.lines.some(l=>l.account===a.code))||controlCodes(s).has(a.code)
       ||s.accounts.some(i=>i.code.startsWith(a.code+'.'))||(s.bankCategories||[]).some(c=>c.offset===a.code)||(s.bankRegisters||[]).some(b=>b.account===a.code)
-      ||s.items.some(i=>[i.incomeAccount,i.expenseAccount].includes(a.code));
+      ||s.items.some(i=>[i.incomeAccount,i.expenseAccount].includes(a.code))||(s.interestTerms||[]).some(t=>t.offset===a.code);
     requireValue(!inUse,'La cuenta está vinculada al catálogo o a un movimiento.');
     s.accounts=s.accounts.filter(i=>i!==a);
   }else a.name=label(p.name,'el nombre de cuenta',150);
@@ -516,11 +516,62 @@ function accountingStart(s,p) {
   requireValue(![...s.journals,...s.documents,...s.movements,...s.reconciliations,...s.closures,...(s.tills||[])].some(r=>r.date<date),'Ya existen movimientos anteriores a esa fecha.');
   s.accountingStart=date;
 }
-function subsidiaryClose(s,p) {
+function interestTerms(s,p) {
+  const receivable=side(p.type),date=portfolioDate(s,p),contact=party(s,p.contactId,p.type);
+  const percent=rate(p.rate),offset=counterAccount(s,p.offset);
+  requireValue(offset.type===(receivable?'income':'expense'),'Seleccione una cuenta de ingreso o gasto por mora.');
+  const terms=s.interestTerms??=[];
+  const row={type:p.type,contactId:contact.id,date,rate:money(percent),offset:offset.code};
+  const sameDay=terms.find(t=>t.type===p.type&&t.contactId===contact.id&&t.date===date);
+  if(sameDay)Object.assign(sameDay,row);else terms.push(row);
+}
+export function closingInterest(s,type,date) {
+  side(type);dateOnly(date);
+  const rows=[],terms=(s.interestTerms||[]).filter(t=>t.type===type&&t.date<=date).sort((a,b)=>a.date.localeCompare(b.date));
+  if(!terms.length)return rows;
+  const firstDue=s.documents.filter(d=>d.type===type&&!d.interestOrigin).map(d=>d.dueDate).sort()[0];
+  if(!firstDue||firstDue>=date)return rows;
+  const lastClosed=s.auxClosed?.[type]||'';
+  const start=[firstDue,lastClosed,terms[0].date].sort().at(-1),cutoff=Date.parse(date+'T12:00:00Z');
+  const month=new Date(start.slice(0,7)+'-01T12:00:00Z');
+  for(;;){
+    month.setUTCMonth(month.getUTCMonth()+1);
+    const finalDay=month.valueOf()-86400000;
+    if(finalDay>cutoff)break;
+    const end=new Date(finalDay).toISOString().slice(0,10);
+    if(end<=lastClosed)continue;
+    const applicable=new Map(terms.filter(t=>t.date<=end).map(t=>[t.contactId,t]));
+    const principal=openDocumentsAt(s,end).filter(d=>d.type===type&&!d.interestOrigin&&d.dueDate<end&&d.balance>0&&applicable.get(d.contactId)?.rate)
+      .sort((a,b)=>a.dueDate.localeCompare(b.dueDate)||a.number.localeCompare(b.number)||a.id.localeCompare(b.id));
+    const credit=new Map();
+    for(const a of (s.advances||[]).filter(a=>a.type===type&&activeOn(a,end))){
+      const used=s.payments.filter(p=>p.advanceId===a.id&&activeOn(p,end)).reduce((n,p)=>sum(n,cents(p.amount)),0);
+      credit.set(a.contactId,sum(credit.get(a.contactId)||0,cents(a.total)-used));
+    }
+    for(const d of principal){
+      const remaining=credit.get(d.contactId)||0,covered=Math.min(remaining,cents(d.balance));
+      credit.set(d.contactId,remaining-covered);
+      const base=cents(d.balance)-covered,t=applicable.get(d.contactId),amount=ratio(base,rate(t.rate),10000);
+      if(amount)rows.push({contactId:d.contactId,documentId:d.id,number:d.number,end,base:money(base),amount:money(amount),rate:t.rate,offset:t.offset});
+    }
+  }
+  return rows;
+}
+function subsidiaryClose(s,p,id) {
   side(p.type);const date=portfolioDate(s,p);
   const docIds=new Set(s.documents.filter(d=>d.type===p.type).map(d=>d.id));
   const all=[...s.documents.filter(d=>docIds.has(d.id)),...s.payments,...s.withholdings,...(s.creditNotes||[])].filter(d=>docIds.has(d.id)||docIds.has(d.documentId));
   requireValue(!all.some(d=>d.date>date || (d.reversedOn||d.voidDate||'')>date) && !(s.advances||[]).some(a=>a.type===p.type && a.date>date),'El cierre debe incluir la última operación de esta cartera.');
+  const charges=closingInterest(s,p.type,date);
+  if(charges.length){
+    const total=charges.reduce((v,row)=>sum(v,cents(row.amount)),0);
+    requireValue(p.confirmInterest===true&&p.interestCount===charges.length&&cents(p.interestTotal)===total,'Revise y confirme los intereses del cierre.');
+    for(const [i,row] of charges.entries()){
+      const ref='INT-'+row.end.replaceAll('-','')+'-'+String(s.journals.length+1);
+      debitMemo(s,{...row,type:p.type,date,number:ref,memo:'Interés de mora · '+row.number+' · '+row.end.slice(0,7)},id+'.i'+(i+1));
+      s.documents.at(-1).interestOrigin={documentId:row.documentId,periodEnd:row.end,base:row.base,rate:row.rate};
+    }
+  }
   (s.auxClosed??={})[p.type]=date;
 }
 
@@ -903,15 +954,20 @@ function importCatalog(s,p,id) {
     }
   }
 }
+function saveItemPhoto(s,p) {
+  const item=lookup(s.items,p.itemId,'El artículo');
+  requireValue(p.image==='' || validCompanyLogo(p.image) && p.image.length<=16000,'La foto debe ser una imagen PNG o JPG de tamaño admitido.');
+  if(p.image)item.photo=p.image;else delete item.photo;
+}
 function saveCompanyLogo(s,p) {
   requireValue(p.image === '' || validCompanyLogo(p.image), 'El logotipo debe ser una imagen PNG o JPG de tamaño admitido.');
   s.logo = p.image;
 }
 const handlers={
   request:(s,p,id)=>document(s,'request',p,id),reviseDraft,cancelDraft,receiveOrder,batchSales,archiveMaster,
-  companyLogo:saveCompanyLogo,transportGuide:saveTransportGuide,voidGuide:voidTransportGuide,
+  itemPhoto:saveItemPhoto,companyLogo:saveCompanyLogo,transportGuide:saveTransportGuide,voidGuide:voidTransportGuide,
   profile:(s,p)=>{s.profile=profileFields({...s.profile,...p});},
-  debitMemo,advance,allocate,bankRegister,bankCategory,bankMovement,clearCheque,chequeLayout,editManual,accountSettings,accountingStart,subsidiaryClose,
+  debitMemo,advance,allocate,bankRegister,bankCategory,bankMovement,clearCheque,chequeLayout,editManual,accountSettings,accountingStart,interestTerms,subsidiaryClose,
   contact:saveContact,item:saveItem,account:saveAccount,importCatalog,
   sale:(s,p,id)=>document(s,'sale',p,id),purchase:(s,p,id)=>document(s,'purchase',p,id),
   quote:(s,p,id)=>document(s,'quote',p,id),order:(s,p,id)=>document(s,'order',p,id),

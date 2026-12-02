@@ -1,9 +1,9 @@
-import {applyCommand,createCompany,cashAccounts,openDocumentsAt} from './engine.js';
+import {applyCommand,createCompany,cashAccounts,openDocumentsAt,closingInterest} from './engine.js';
 import {ledgerArchive} from './client.js';
 import {h,usd,day,humanDate,table,opt,download,CSV} from './presentation.js';
 
 const titles={ar:'Cuentas por cobrar',ap:'Cuentas por pagar',bank:'Cuentas corrientes',journal:'Contabilidad',settings:'Utilitarios de la empresa'};
-const actions={debitMemo:'Compras / débitos',advance:'Anticipo a cuenta',allocate:'Pagos por facturas',portfolioReport:'Reportes de cartera',subsidiaryClose:'Cierre de cartera',bankRegister:'Definir cuenta corriente',bankCategory:'Clasificaciones',bankMovement:'Depósitos / retiros',cheque:'Nuevo cheque',clearCheque:'Cheques cobrados',chequeLayout:'Formato del cheque',editManual:'Modificar asiento',accountSettings:'Modificar cuenta',accountingStart:'Inicio de contabilidad',activity:'Registro de actividades',check:'Chequear archivos',backup:'Respaldar información',restore:'Recuperar respaldo',printCheque:'Imprimir cheque'};
+const actions={debitMemo:'Compras / débitos',advance:'Anticipo a cuenta',allocate:'Pagos por facturas',interestTerms:'Interés de mora',portfolioReport:'Reportes de cartera',subsidiaryClose:'Cierre de cartera',bankRegister:'Definir cuenta corriente',bankCategory:'Clasificaciones',bankMovement:'Depósitos / retiros',cheque:'Nuevo cheque',clearCheque:'Cheques cobrados',chequeLayout:'Formato del cheque',editManual:'Modificar asiento',accountSettings:'Modificar cuenta',accountingStart:'Inicio de contabilidad',activity:'Registro de actividades',check:'Chequear archivos',backup:'Respaldar información',restore:'Recuperar respaldo',printCheque:'Imprimir cheque'};
 const input=(name,label,attributes='',value='')=>'<label>'+h(label)+'<input name="'+name+'" '+attributes+' value="'+h(value)+'"></label>';
 const select=(name,label,options)=>'<label>'+h(label)+'<select required name="'+name+'">'+options+'</select></label>';
 const button=(text,id)=>'<button type="button" class="secondary" data-op="'+id+'">'+h(text)+'</button>';
@@ -67,7 +67,7 @@ export async function openTreasury({company,companyId,save,readOnly,kind}) {
   const d=document.createElement('dialog'); d.setAttribute('aria-label',titles[kind]);document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});
   const q=s=>d.querySelector(s), qa=s=>Array.from(d.querySelectorAll(s));
   const isAR=kind==='ar',type=isAR?'sale':'purchase',partyLabel=isAR?'Cliente':'Proveedor';
-  const choices={ar:['allocate','advance','debitMemo','portfolioReport','subsidiaryClose'],ap:['allocate','advance','debitMemo','portfolioReport','subsidiaryClose'],bank:['bankRegister','bankMovement','cheque','clearCheque','bankCategory','printCheque','chequeLayout'],journal:['editManual','accountSettings','activity'],settings:['accountingStart','activity','check','backup','restore','chequeLayout']};
+  const choices={ar:['allocate','advance','debitMemo','portfolioReport','interestTerms','subsidiaryClose'],ap:['allocate','advance','debitMemo','portfolioReport','interestTerms','subsidiaryClose'],bank:['bankRegister','bankMovement','cheque','clearCheque','bankCategory','printCheque','chequeLayout'],journal:['editManual','accountSettings','activity'],settings:['accountingStart','activity','check','backup','restore','chequeLayout']};
   const readable=['portfolioReport','printCheque','activity','backup','check'];
   let mode='',notice='',active=false,retry=null,logRows=[];
   const accountOptions=(filter=()=>true,value)=>selected(company.accounts.filter(filter),a=>a.code,a=>a.code+' · '+a.name,value);
@@ -104,7 +104,7 @@ export async function openTreasury({company,companyId,save,readOnly,kind}) {
           q('[name=rate]').closest('label').hidden=r!=='commission';
           const target=q('[data-results]');logRows=[];
           if(!from||!to||from>to||(r==='commission'&&(rate<0||rate>100))){target.textContent='Revise el período y el porcentaje.';return;}
-          const docs=openDocumentsAt(company,to).filter(x=>x.type===type),byId=new Map(docs.map(x=>[x.id,x]));
+          const docs=openDocumentsAt(company,to).filter(x=>x.type===type);
           let headers=[],results=[];
           if(r==='paid'||r==='pending'){
             headers=[partyLabel,'Documento','Fecha','Vencimiento','#Total','#Saldo al corte'];
@@ -150,7 +150,22 @@ export async function openTreasury({company,companyId,save,readOnly,kind}) {
       }
       if(mode==='restore'){form('<p class="full">Recupera operaciones posteriores a la última revisión de la misma empresa. El historial existente debe coincidir con el respaldo.</p>'+input('file','Respaldo de libros','type="file" accept=".json,application/json" required'),'Revisar y recuperar');}
       if(mode==='accountingStart')form(dateInput('date','Inicio de contabilidad',company.accountingStart||day()));
-      if(mode==='subsidiaryClose')form(dateInput('date','Cerrar movimientos hasta')+'<p>Último cierre: '+h(company.auxClosed?.[type]||'Sin cierre')+'</p>','Cerrar cartera');
+      if(mode==='interestTerms'){
+        form(contacts()+dateInput('date','Vigente desde')+input('rate','Tasa mensual acordada (%)','required type="number" step=".01" min="0" max="100"',0)+select('offset','Cuenta de intereses',accountOptions(a=>a.type===(isAR?'income':'expense'),isAR?'4.1.02':'5.2.01'))+
+          '<p class="full">El cierre mensual aplica interés simple al saldo vencido. La tasa 0 desactiva los cargos desde la fecha indicada.</p><div class="full" data-terms></div>');
+        const show=()=>{const terms=(company.interestTerms||[]).filter(t=>t.type===type&&t.contactId===q('[name=contactId]').value).sort((a,b)=>b.date.localeCompare(a.date));
+          q('[data-terms]').innerHTML=table(['Vigente desde','Tasa mensual','Cuenta'],terms.map(t=>[humanDate(t.date),h(t.rate)+' %',h(t.offset)]),'Sin tasa de interés acordada.');
+          const applicable=terms.find(t=>t.date<=q('[name=date]').value);
+          q('[name=rate]').value=applicable?.rate||0;if(applicable)q('[name=offset]').value=applicable.offset;};
+        q('[name=contactId]').onchange=show;q('[name=date]').onchange=show;show();
+      }
+      if(mode==='subsidiaryClose'){
+        form(dateInput('date','Cerrar movimientos hasta')+'<p>Último cierre: '+h(company.auxClosed?.[type]||'Sin cierre')+'</p><div class="full" data-interest></div>','Cerrar cartera');
+        const show=()=>{const cutoff=q('[name=date]').value,rows=cutoff?closingInterest(company,type,cutoff):[];
+          q('[data-interest]').innerHTML=rows.length?'<h3>Intereses a contabilizar</h3>'+table(['Documento','Fin de mes','#Saldo vencido','Tasa mensual','#Interés'],rows.map(r=>[h(r.number),humanDate(r.end),usd(r.base),h(r.rate)+' %',usd(r.amount)]))+
+            '<label><input required type="checkbox" name="confirmInterest"> Registrar intereses por '+usd(rows.reduce((n,r)=>n+Math.round(r.amount*100),0)/100)+'</label>':'<p>Sin intereses pendientes para este cierre.</p>';};
+        q('[name=date]').onchange=show;show();
+      }
       if(mode==='advance')form(contacts()+dateInput('date','Fecha')+amount('amount','Importe')+select('account','Caja o banco',accountOptions(mono))+field('memo','Referencia del anticipo'));
       if(mode==='debitMemo')form(contacts()+field('number','Número de débito')+dateInput('date','Fecha')+dateInput('dueDate','Vencimiento')+field('memo','Concepto')+amount('amount','Importe')+select('offset','Contrapartida contable',accountOptions(a=>!mono(a),isAR?'4.1.02':'5.2.01')));
       if(mode==='allocate'){
@@ -222,10 +237,11 @@ export async function openTreasury({company,companyId,save,readOnly,kind}) {
         notice=count?count+' operaciones recuperadas.':'El libro ya contiene todas las operaciones del respaldo.';await draw('');return;
       }
       let commandType=mode;
-      if(['allocate','advance','debitMemo','subsidiaryClose'].includes(mode))p.type=type;
+      if(['allocate','advance','debitMemo','interestTerms','subsidiaryClose'].includes(mode))p.type=type;
       if(mode==='allocate'){if(p.source!=='cash')p.advanceId=p.source;delete p.source;delete p.spread;p.lines=qa('[data-pay]').filter(el=>Number(el.value)>0).map(el=>({documentId:el.dataset.pay,amount:el.value}));}
       if(mode==='bankMovement'||mode==='cheque'){commandType='bankMovement';if(mode==='cheque')p.kind='cheque';p.lines=qa('[data-split] .line-block').map(el=>{const v=el.querySelector('select').value;return {...(v.startsWith('cat:')?{categoryId:v.slice(4)}:{offset:v}),amount:el.querySelector('input').value};});delete p.offset;delete p.splitAmount;}
       if(mode==='editManual')p.lines=qa('[data-lines] .line-block').map(el=>Object.fromEntries([...el.querySelectorAll('input,select')].map(e=>[e.name,e.value])));
+      if(mode==='subsidiaryClose' && p.confirmInterest){const rows=closingInterest(company,type,p.date);p.confirmInterest=true;p.interestCount=rows.length;p.interestTotal=rows.reduce((n,r)=>n+Math.round(r.amount*100),0)/100;}
       if(mode==='clearCheque')p.clear=p.clear==='yes';
       if(mode==='accountSettings')p.remove=p.action==='remove';
       if((mode==='subsidiaryClose'||p.remove)&&!confirm(mode==='subsidiaryClose'?'¿Cerrar la cartera hasta '+p.date+'?':'¿Eliminar la cuenta sin uso?'))return;
