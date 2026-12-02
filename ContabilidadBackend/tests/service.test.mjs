@@ -62,6 +62,18 @@ test('incorrect login attempts share a bounded time window for unknown identifie
   await assert.rejects(dispatch(db,{action:'login',identifier:'0000000000',password:'no'},null,1000),{status:429});
 });
 
+test('student ID sign-in cannot open a teacher account', async()=>{
+  const {db,login}=setup();
+  await login('0000000001','student');
+  await login('0000000002','teacher');
+  const signIn=(identifier,role,password)=>dispatch(db,{action:'login',identifier,role,password},null,1000);
+  assert.equal((await signIn('0000000001','student')).user.role,'student');
+  await assert.rejects(signIn('0000000002','student'),{status:401});
+  await assert.rejects(signIn('0000000002','teacher'),{status:401});
+  await assert.rejects(signIn('0000000001','teacher','non-production-password'),{status:401});
+  assert.equal((await signIn('0000000002','teacher','non-production-password')).user.role,'teacher');
+});
+
 test('el historial respeta el acceso a la empresa y conserva el corte entre páginas',async()=>{
   const {db,login}=setup();
   for(const id of ['first','second'])await db.insert('AccountingCompanies',{_id:id,title:id,profile:{name:id}});

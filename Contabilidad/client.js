@@ -34,7 +34,7 @@ async function request(action, fields = {}) {
   return body;
 }
 
-export async function login(identifier, password, enableOffline = false) {
+export async function login(identifier, password, enableOffline = false, role) {
   identifier = identifier.trim();
   reconnectLogin = null;
   let current;
@@ -43,7 +43,7 @@ export async function login(identifier, password, enableOffline = false) {
       token: access,
       user,
       companies,
-    } = await request("login", { identifier, password });
+    } = await request("login", { identifier, password, role });
     if (!access || !user || !Array.isArray(companies))
       throw new Error("Respuesta de acceso incompleta.");
     token = access;
@@ -52,7 +52,8 @@ export async function login(identifier, password, enableOffline = false) {
     if (!networkError(error)) throw error;
     token = null;
   }
-  vault = await unlock(identifier, password, current, enableOffline);
+  vault = role === "student" ? null : await unlock(identifier, password, current, enableOffline);
+  if (role && vault?.session.user.role !== role && !current) vault = null;
   if (!current && !vault)
     throw new Error(
       "Conéctese para iniciar sesión por primera vez en este dispositivo.",
@@ -60,7 +61,7 @@ export async function login(identifier, password, enableOffline = false) {
   session = current || vault.session;
   if (!current) {
     reconnectLogin = async () => {
-      const restored = await request("login", { identifier, password });
+      const restored = await request("login", { identifier, password, role });
       token = restored.token;
       session = { user: restored.user, companies: restored.companies };
       reconnectLogin = null;

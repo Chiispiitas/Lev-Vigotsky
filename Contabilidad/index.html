@@ -22,20 +22,25 @@
           <div class="login-content">
             <h1>Iniciar sesión</h1>
             <form id="loginForm">
+              <fieldset class="login-roles">
+                <legend>Tipo de acceso</legend>
+                <label><input type="radio" name="role" value="student" checked /> Estudiante</label>
+                <label><input type="radio" name="role" value="teacher" /> Docente</label>
+              </fieldset>
               <label
                 >Cédula o RUC<input
                   name="identifier"
                   inputmode="numeric"
                   autocomplete="username"
                   required
-                  pattern="[0-9]{10}|[0-9]{13}"
-                  maxlength="13"
-                  title="Ingrese los 10 dígitos de la cédula o los 13 del RUC."
+                  pattern="[0-9]{10}"
+                  maxlength="10"
+                  title="Ingrese los 10 dígitos de la cédula."
                   placeholder="Número de identificación"
               /></label>
-              <label
+              <label data-teacher-login hidden
                 >Contraseña<span class="password"
-                  ><input type="password" name="password" autocomplete="current-password" required /><button
+                  ><input type="password" name="password" autocomplete="current-password" disabled /><button
                     type="button"
                     data-action="show-password"
                     aria-pressed="false"
@@ -44,8 +49,8 @@
                   </button></span
                 ></label
               >
-              <label class="device-option"
-                ><input type="checkbox" name="offline" />Habilitar acceso sin conexión en este
+              <label class="device-option" data-teacher-login hidden
+                ><input type="checkbox" name="offline" disabled />Habilitar acceso sin conexión en este
                 dispositivo</label
               >
               <p id="loginError" role="alert" hidden></p>

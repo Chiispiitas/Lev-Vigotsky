@@ -69,8 +69,17 @@ async function companyList(db, account) {
   if (account.role === 'teacher') {
     for (let offset = 0; ; offset += 100) {
       const page = await db.list(tables.companies, {}, ascending('_id'), 100, offset);
-      rows.push(...page);
+      rows.push(...page.filter(row => row._id === account.companyId));
       if (page.length < 100) break;
+    }
+    for (let offset = 0; ; offset += 100) {
+      const students = await db.list(tables.accounts, {role:'student'}, ascending('_id'), 100, offset);
+      for (const id of new Set(students.map(student => student.companyId))) {
+        if (rows.some(row => row._id === id)) continue;
+        const row = await db.get(tables.companies, id);
+        if (row) rows.push(row);
+      }
+      if (students.length < 100) break;
     }
   } else {
     const company = await db.get(tables.companies, account.companyId);
@@ -87,12 +96,16 @@ async function context(db, account) {
 }
 
 async function login(db, body, time) {
+  const {role, password} = body;
+  const student = role === 'student';
   if (typeof body.identifier !== 'string' || !/^\d{10}(?:\d{3})?$/.test(body.identifier)
-    || typeof body.password !== 'string' || !body.password || body.password.length > 256) denied();
+    || (role !== undefined && !['student','teacher'].includes(role))
+    || (student ? body.identifier.length !== 10 : typeof password !== 'string' || !password || password.length > 256)) denied();
   const id = (await digest('lv-account:' + body.identifier)).slice(0, 32);
   const account = await db.get(tables.accounts, id);
   const attemptId = await reserveAttempt(db, account ? id : 'unknown', time);
-  if (!await verifyPassword(body.password, account) || !['student','teacher'].includes(account.role)) denied();
+  if (student ? account?.role !== 'student' :
+      !await verifyPassword(password, account) || !(role ? account.role === role : ['student','teacher'].includes(account.role))) denied();
   const token = newToken();
   await db.insert(tables.sessions, {_id:(await digest(token)).slice(0, 32), accountId:id, expires:time + 480 * minutes});
   await Promise.allSettled([db.remove(tables.attempts, attemptId), cleanExpired(db, tables.sessions, time), cleanExpired(db, tables.attempts, time)]);
@@ -180,6 +193,8 @@ export async function dispatch(db, body, token, time = Date.now()) {
   if (typeof body.companyId !== 'string' || body.companyId.length > 64 || !body.companyId) invalid('Empresa inválida.');
   if (account.role === 'student' && account.companyId !== body.companyId) forbidden();
   if (['save','sriSubmit','sriStatus'].includes(body.action) && account.companyId !== body.companyId) forbidden();
+  if (account.companyId !== body.companyId &&
+      !(await db.list(tables.accounts, {role:'student',companyId:body.companyId}, ascending('_id'), 1)).length) forbidden();
   const record = await db.get(tables.companies, body.companyId);
   if (!record) throw new RequestError(404, 'Empresa no encontrada.');
   if (body.action === 'ledgerEvents') {

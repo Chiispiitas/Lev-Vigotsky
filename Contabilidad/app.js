@@ -852,8 +852,9 @@ document.addEventListener("submit", async (e) => {
     if (form.id === "loginForm") {
       const s = await client.login(
         form.elements.identifier.value.trim(),
-        form.elements.password.value,
+        form.elements.role.value === "teacher" ? form.elements.password.value : undefined,
         form.elements.offline.checked,
+        form.elements.role.value,
       );
       await enter(s);
       form.reset();
@@ -905,6 +906,22 @@ document.addEventListener("input", (e) => {
   if (input.form?.id === "commandForm") refreshTotals(input.form, record.company);
 });
 document.addEventListener("change", (e) => {
+  if (e.target.name === "role" && e.target.form?.id === "loginForm") {
+    const form = e.target.form, teacher = form.elements.role.value === "teacher";
+    for (const row of form.querySelectorAll("[data-teacher-login]")) row.hidden = !teacher;
+    const {identifier,password,offline} = form.elements;
+    identifier.maxLength = teacher ? 13 : 10;
+    identifier.pattern = teacher ? "[0-9]{10}|[0-9]{13}" : "[0-9]{10}";
+    identifier.title = teacher ? "Ingrese su cédula o RUC." : "Ingrese los 10 dígitos de la cédula.";
+    if (!teacher && identifier.value.length > 10) identifier.value = "";
+    password.required = teacher;
+    password.disabled = offline.disabled = !teacher;
+    if (!teacher) {
+      password.value = "";
+      offline.checked = false;
+    }
+    document.querySelector("#loginError").hidden = true;
+  }
   const input = e.target,
     f = input.form,
     c = record?.company;
