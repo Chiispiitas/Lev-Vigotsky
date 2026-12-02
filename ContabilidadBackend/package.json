@@ -8,10 +8,11 @@
   },
   "dependencies": {
     "@wix/astro": "^3.0.0",
+    "@wix/data": "^1.0.512",
     "@wix/essentials": "^1.0.6",
     "@wix/sdk": "^1.21.5",
-    "astro": "^7.3.2",
-    "@wix/data": "^1.0.512"
+    "@xmldom/xmldom": "^0.9.12",
+    "astro": "^7.3.2"
   },
   "devDependencies": {
     "@wix/astro-wix-hosting-adapter": "^3.0.0"

@@ -168,5 +168,57 @@
       "update": "ADMIN",
       "remove": "ADMIN"
     }
+  },
+  {
+    "id": "AccountingFiscal",
+    "displayName": "Recepción y autorización SRI",
+    "fields": [
+      {
+        "key": "title",
+        "type": "TEXT",
+        "displayName": "title"
+      },
+      {
+        "key": "scope",
+        "type": "TEXT",
+        "displayName": "scope"
+      },
+      {
+        "key": "kind",
+        "type": "TEXT",
+        "displayName": "kind"
+      },
+      {
+        "key": "sequence",
+        "type": "NUMBER",
+        "displayName": "sequence"
+      },
+      {
+        "key": "startedAt",
+        "type": "NUMBER",
+        "displayName": "startedAt"
+      },
+      {
+        "key": "checkedAt",
+        "type": "NUMBER",
+        "displayName": "checkedAt"
+      },
+      {
+        "key": "documentHash",
+        "type": "TEXT",
+        "displayName": "documentHash"
+      },
+      {
+        "key": "receipt",
+        "type": "OBJECT",
+        "displayName": "receipt"
+      }
+    ],
+    "permissions": {
+      "read": "ADMIN",
+      "insert": "ADMIN",
+      "update": "ADMIN",
+      "remove": "ADMIN"
+    }
   }
 ]

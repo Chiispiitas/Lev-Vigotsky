@@ -311,3 +311,19 @@ export async function logout() {
   sessionStorage.removeItem(sessionKey);
   session = vault = token = reconnectLogin = null;
 }
+export async function fiscalRequest(
+  action,
+  companyId,
+  documentId,
+  environment,
+  extra = {},
+) {
+  if (!["sriReceipt", "sriStatus", "sriSubmit"].includes(action))
+    throw new Error("Operación fiscal inválida.");
+  checkCompany(companyId, action !== "sriReceipt");
+  if (!token || !navigator.onLine)
+    throw new Error(
+      "Se requiere una sesión en línea para comunicarse con el servicio fiscal.",
+    );
+  return request(action, { ...extra, companyId, documentId, environment });
+}

@@ -1,4 +1,7 @@
 import { createCompany, applyCommand } from './generated/engine.mjs';
+import { RequestError } from './errors.mjs';
+import { fiscalOperation, checkSriServices } from './sri.mjs';
+export { RequestError };
 
 const tables = {
   accounts: 'AccountingAccess', sessions: 'AccountingSessions', attempts: 'AccountingAttempts',
@@ -14,9 +17,6 @@ const newToken = () => hex(crypto.getRandomValues(new Uint8Array(32)));
 const minutes = 60_000;
 const maxAttempts = 8;
 
-export class RequestError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
-}
 const invalid = message => { throw new RequestError(400, message); };
 const denied = () => { throw new RequestError(401, 'Credenciales incorrectas o sesión vencida.'); };
 const forbidden = () => { throw new RequestError(403, 'No tiene permiso para esta operación.'); };
@@ -171,11 +171,20 @@ export async function dispatch(db, body, token, time = Date.now()) {
   const {account, sessionId} = await getAccount(db, token, time);
   if (body.action === 'logout') { await db.remove(tables.sessions, sessionId); return {ok:true}; }
   if (body.action === 'restore') return context(db, account);
-  if (!['load','save'].includes(body.action)) invalid('Operación desconocida.');
+  if (body.action === 'sriConnectivity') {
+    if (account.role !== 'teacher') forbidden();
+    return checkSriServices();
+  }
+  const fiscal = ['sriReceipt','sriSubmit','sriStatus'].includes(body.action);
+  if (!fiscal && !['load','save'].includes(body.action)) invalid('Operación desconocida.');
   if (typeof body.companyId !== 'string' || body.companyId.length > 64 || !body.companyId) invalid('Empresa inválida.');
   if (account.role === 'student' && account.companyId !== body.companyId) forbidden();
-  if (body.action === 'save' && account.companyId !== body.companyId) forbidden();
+  if (['save','sriSubmit','sriStatus'].includes(body.action) && account.companyId !== body.companyId) forbidden();
   const record = await db.get(tables.companies, body.companyId);
   if (!record) throw new RequestError(404, 'Empresa no encontrada.');
+  if (fiscal) {
+    const {company} = await loadCompany(db, record);
+    return fiscalOperation(db, company, record._id, body, time);
+  }
   return body.action === 'load' ? loadCompany(db, record) : save(db, record, account._id, body, time);
 }

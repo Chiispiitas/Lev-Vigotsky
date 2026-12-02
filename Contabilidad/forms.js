@@ -220,7 +220,7 @@ export function formMarkup(type, c, context = {}) {
         choose("Seleccione un artículo") + stock.map((i) => opt(i.id, i.sku + " · " + i.name, id)).join(""),
       ) +
         dateInput() +
-        numeric("qty", "Cantidad (+ entrada, − salida)", "", "0.001", null) +
+        numeric("qty", "Cantidad (+ entrada, − salida)", "", "0.000001", null) +
         numeric("unitCost", "Costo unitario de entrada", "", "0.000001", "0", false) +
         checkbox("opening", "Corresponde al inventario inicial") +
         memo("memo", "Motivo", "", true),
@@ -350,7 +350,7 @@ export function addLine(form, c) {
         choose("Seleccione un artículo") + c.items.map((i) => opt(i.id, i.sku + " · " + i.name)).join(""),
       ) +
       '<div class="line-fields">' +
-      numeric("qty", "Cantidad", "1", ".001", ".001") +
+      numeric("qty", "Cantidad", "1", ".000001", ".000001") +
       numeric("price", "Precio unitario", "", "0.000001") +
       numeric("discount", "Descuento USD", "0") +
       numeric("taxRate", "IVA (%)", "") +

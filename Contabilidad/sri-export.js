@@ -1,4 +1,4 @@
-import { h, opt, download } from "./presentation.js";
+import { h } from "./presentation.js";
 
 // SRI, Ficha Técnica del Esquema Off-line v2.34, tables 4, 6, 17 and 24.
 const rateCodes = new Map([
@@ -204,60 +204,7 @@ export async function invoiceXml(d, o) {
       "</factura>",
   };
 }
-export function openFiscalExport(doc) {
-  prerequisites(doc);
-  const dialog = document.createElement("dialog");
-  dialog.setAttribute("aria-label", "Preparar XML para firma");
-  const select = (name, label, options) =>
-    "<label>" +
-    h(label) +
-    '<select required name="' +
-    name +
-    '"><option value="">Seleccione</option>' +
-    Object.entries(options)
-      .map(([k, v]) => opt(k, v, ""))
-      .join("") +
-    "</select></label>";
-  dialog.innerHTML =
-    '<div class="dialog-head"><h2>Preparar XML para firma</h2><button type="button" class="secondary">Cerrar</button></div>' +
-    '<form><div class="dialog-body"><p>' +
-    h(doc.number) +
-    " · " +
-    h(doc.issuer.name) +
-    '</p><p>Factura nacional con IVA, régimen general. El archivo se descarga para firma electrónica y envío al SRI.</p><div class="form-grid">' +
-    select("environment", "Ambiente SRI", { 1: "Pruebas", 2: "Producción" }) +
-    select("obligated", "Obligado a llevar contabilidad", {
-      SI: "Sí",
-      NO: "No",
-    }) +
-    select("buyerType", "Identificación del comprador", buyerTypes) +
-    select("payment", "Forma de pago", payments) +
-    doc.lines
-      .map((l, i) =>
-        l.taxRate === 0
-          ? select("zero" + i, "IVA de " + l.name, {
-              0: "Tarifa 0 %",
-              6: "No objeto de impuesto",
-              7: "Exento",
-            })
-          : "",
-      )
-      .join("") +
-    '</div><p role="alert"></p></div><div class="dialog-actions"><button class="primary">Descargar XML</button></div></form>';
-  document.body.append(dialog);
-  dialog.querySelector("button").onclick = () => dialog.close();
-  dialog.addEventListener("close", () => dialog.remove(), { once: true });
-  dialog.showModal();
-  dialog.querySelector("form").onsubmit = async (e) => {
-    e.preventDefault();
-    try {
-      const values = Object.fromEntries(new FormData(e.target));
-      values.zeroCodes = doc.lines.map((l, i) => values["zero" + i]);
-      const { key, xml } = await invoiceXml(doc, values);
-      download(key + ".xml", xml, "application/xml");
-      dialog.close();
-    } catch (error) {
-      dialog.querySelector("[role=alert]").textContent = error.message;
-    }
-  };
+export async function openFiscalExport(doc, context) {
+  const { openFiscalDialog } = await import("./fiscal.js");
+  return openFiscalDialog(doc, context, invoiceXml, payments, buyerTypes);
 }

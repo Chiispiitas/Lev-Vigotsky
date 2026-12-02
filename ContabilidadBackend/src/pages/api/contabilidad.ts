@@ -4,7 +4,7 @@ import { store } from '../../store.mjs';
 
 export const prerender = false;
 const origins = new Set(['https://ueplv.com', 'https://www.ueplv.com']);
-const maxBytes = 98304;
+const maxBytes = 320000;
 
 async function readBody(request: Request) {
   if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
@@ -22,8 +22,11 @@ async function readBody(request: Request) {
     if (bytes > maxBytes) { await reader.cancel(); throw new RequestError(413, 'La operación es demasiado grande.'); }
     value += decoder.decode(part.value, {stream:true});
   }
-  try { return JSON.parse(value + decoder.decode()); }
+  let body;
+  try { body = JSON.parse(value + decoder.decode()); }
   catch { throw new RequestError(400, 'JSON inválido.'); }
+  if (body?.action !== 'sriSubmit' && bytes > 98304) throw new RequestError(413, 'La operación es demasiado grande.');
+  return body;
 }
 
 export const ALL: APIRoute = async ({ request }) => {

@@ -1103,3 +1103,62 @@ fieldset {
     display: none;
   }
 }
+.portfolio-report {
+  width: min(1020px, calc(100% - 1.75rem));
+}
+.portfolio-report [data-report] {
+  margin: 1rem 0;
+}
+.portfolio-report [data-report] h3 {
+  margin: 1.4rem 0 0.5rem;
+}
+.portfolio-report [data-options] {
+  max-height: 34vh;
+  overflow: auto;
+  margin: 1rem 0;
+}
+.portfolio-report [data-options] input {
+  width: 6rem;
+}
+.shelf-labels {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 0.5rem;
+}
+.shelf-label {
+  display: grid;
+  gap: 0.25rem;
+  align-content: start;
+  border: 1px dashed #789;
+  padding: 1rem;
+  break-inside: avoid;
+  overflow-wrap: anywhere;
+}
+.shelf-label span,
+.shelf-label small {
+  font-size: 0.8rem;
+}
+.shelf-label b {
+  font-size: 1.4rem;
+  font-variant-numeric: tabular-nums;
+}
+@media print {
+  .shelf-print .dialog-head {
+    display: none;
+  }
+  .shelf-labels {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .shelf-label {
+    padding: 4mm;
+  }
+  .portfolio-report .dialog-actions,
+  .portfolio-report .no-print {
+    display: none !important;
+  }
+}
+@media print {
+  dialog[open]:has(~ dialog[open]) {
+    display: none !important;
+  }
+}

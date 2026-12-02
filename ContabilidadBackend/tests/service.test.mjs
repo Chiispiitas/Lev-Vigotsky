@@ -40,6 +40,8 @@ test('account isolation, duplicate command recovery, conflicting writers, revoca
   await assert.rejects(call(student.token,{action:'load',companyId:'second'}),{status:403});
   const op=(id,name,revision=0)=>({action:'save',revision,companyId:'first',command:{id,type:'profile',data:{name}}});
   await assert.rejects(call(teacher.token,op('id','X')),{status:403});
+  await assert.rejects(call(teacher.token,{action:'sriSubmit',companyId:'first',documentId:'missing',environment:'1'}),{status:403});
+  await assert.rejects(call(student.token,{action:'sriReceipt',companyId:'second',documentId:'missing',environment:'1'}),{status:403});
   assert.equal((await call(teacher.token,{...op('demostracion','Empresa docente'),companyId:'second'})).revision,1);
   const first=op('a','Empresa Uno'), second=op('b','Empresa Dos');
   const concurrent=await Promise.allSettled([call(student.token,first),call(student.token,second)]);

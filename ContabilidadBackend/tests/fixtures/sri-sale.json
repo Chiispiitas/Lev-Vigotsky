@@ -1,0 +1,31 @@
+{
+  "id": "unit-test-sale",
+  "type": "sale",
+  "status": "pending",
+  "number": "001-001-000000045",
+  "date": "2026-12-02",
+  "dueDate": "2026-12-02",
+  "issuer": {
+    "name": "Prueba QA",
+    "taxId": "0000000000001",
+    "address": "Oficina"
+  },
+  "contactName": "Consumidor final",
+  "contactTaxId": "9999999999999",
+  "lines": [
+    {
+      "sku": "A",
+      "name": "Cuaderno",
+      "qty": 2,
+      "price": 10,
+      "discount": 0,
+      "base": 20,
+      "taxRate": 15,
+      "tax": 3,
+      "total": 23
+    }
+  ],
+  "subtotal": 20,
+  "tax": 3,
+  "total": 23
+}

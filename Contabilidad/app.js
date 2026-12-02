@@ -338,9 +338,7 @@ function documentDetail(id) {
         ]),
       );
   const actions = [
-    d.type === "sale" && !readOnly() && d.status !== "void"
-      ? btn("Preparar XML para firma", "export-sri", d.id)
-      : "",
+    d.type === "sale" ? btn("Comprobante electrónico", "export-sri", d.id) : "",
     isInvoice ? btn("Ver asiento", "entry", d.id) : "",
     !readOnly() && open ? btn(d.type === "sale" ? "Registrar cobro" : "Registrar pago", "settle", d.id) : "",
     !readOnly() && open ? btn("Retención", "withhold", d.id) : "",
@@ -576,9 +574,9 @@ async function handle(a) {
       break;
     case "export-sri": {
       const doc = c.documents.find((x) => x.id === id);
-      if (doc?.type === "sale" && !readOnly()) {
+      if (doc?.type === "sale") {
         const mod = await import("./sri-export.js");
-        await mod.openFiscalExport(doc);
+        await mod.openFiscalExport(doc, { companyId, readOnly: readOnly() || doc.status === "void" });
       }
       break;
     }
@@ -612,6 +610,22 @@ async function handle(a) {
       } finally {
         busy = false;
       }
+      break;
+    }
+    case "ats": {
+      const mod = await import("./ats.js");
+      await mod.openAts({ company: c });
+      break;
+    }
+    case "portfolio": {
+      const mod = await import("./portfolio.js");
+      const [type, mode] = id.split("-");
+      mod.openPortfolio({ company: c, type, mode });
+      break;
+    }
+    case "labels": {
+      const mod = await import("./portfolio.js");
+      mod.openShelfLabels(c);
       break;
     }
     case "review-pending": {

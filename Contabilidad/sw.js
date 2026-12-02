@@ -1,9 +1,14 @@
-const CACHE = "lev-contabilidad-shell-20261202-v1";
+const CACHE = "lev-contabilidad-shell-20261202-v2";
 const files = [
   "./",
   "./index.html",
   "./app.css",
   "./app.js",
+  "./ats.js",
+  "./fiscal.js",
+  "./sign.js",
+  "./vendor/fiscal-crypto.js",
+  "./portfolio.js",
   "./views.js",
   "./presentation.js",
   "./forms.js",

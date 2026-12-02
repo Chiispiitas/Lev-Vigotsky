@@ -207,7 +207,9 @@ export function renderView(state) {
         title(
           pages[page],
           "Cartera",
-          add(isAR ? "Registrar cobro" : "Registrar pago", "form", isAR ? "receipt" : "disbursement"),
+          btn("Estado de cuenta", "portfolio", (isAR ? "sale" : "purchase") + "-statement") +
+            btn("Antigüedad de saldos", "portfolio", (isAR ? "sale" : "purchase") + "-aging") +
+            add(isAR ? "Registrar cobro" : "Registrar pago", "form", isAR ? "receipt" : "disbursement"),
         ) +
         blockMetrics([
           ["Saldo pendiente", usd(total)],
@@ -253,7 +255,9 @@ export function renderView(state) {
         title(
           pages[page],
           "Operaciones",
-          ops("Ajustar existencias", "form", "adjustment") + add("Nuevo artículo", "form", "item"),
+          btn("Etiquetas", "labels") +
+            ops("Ajustar existencias", "form", "adjustment") +
+            add("Nuevo artículo", "form", "item"),
         ) +
         tabs(
           [
@@ -399,7 +403,13 @@ export function renderView(state) {
           : "") +
         "</div>";
       return (
-        title(pages[page], "Contabilidad", btn("Exportar CSV", "csv") + btn("Imprimir", "print")) +
+        title(
+          pages[page],
+          "Contabilidad",
+          (selected === "tax" ? btn("Preparar ATS", "ats") : "") +
+            btn("Exportar CSV", "csv") +
+            btn("Imprimir", "print"),
+        ) +
         tabs(reportTabs, selected) +
         panel(
           reportTitle,

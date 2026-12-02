@@ -1,0 +1,8 @@
+{
+  "name": "ueplv-contabilidad-signature-build",
+  "private": true,
+  "type": "module",
+  "scripts": {"build":"esbuild index.mjs --bundle --platform=browser --format=esm --target=es2020 --minify --legal-comments=inline --outfile=../../Contabilidad/vendor/fiscal-crypto.js"},
+  "dependencies": {"node-forge":"1.4.3","xmldsigjs":"3.1.0"},
+  "devDependencies": {"esbuild":"0.28.2"}
+}
