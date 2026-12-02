@@ -1297,12 +1297,9 @@ dialog::backdrop {
 .login-art {
   display: grid;
   align-content: center;
-  gap: 1.25rem;
   margin: 0;
   padding: clamp(1.35rem, 3.75vw, 3.8rem);
   aspect-ratio: 1;
-  background: #e5eddf;
-  color: #335044;
 }
 .login-image {
   display: block;
@@ -1310,14 +1307,6 @@ dialog::backdrop {
   height: auto;
   max-height: 340px;
   object-fit: contain;
-}
-.login-art figcaption {
-  max-width: 28ch;
-  margin-inline: auto;
-  text-align: center;
-  text-wrap: balance;
-  font-size: .88rem;
-  line-height: 1.45;
 }
 .login-content form {
   display: grid;
@@ -1370,9 +1359,6 @@ dialog::backdrop {
   }
   .login-image {
     max-height: 178px;
-  }
-  .login-art figcaption {
-    font-size: .79rem;
   }
   .sidebar .brand {
     display: flex;
