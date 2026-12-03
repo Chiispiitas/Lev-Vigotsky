@@ -1,0 +1,106 @@
+{
+  "version": "school-exam-2026-12-03-conditionals",
+  "quizzes": [
+    {
+      "id": "second-technical-conditionals",
+      "slug": "written",
+      "title": "Conditionals",
+      "topic": "Second Technical · Business English · 10 questions",
+      "intro": "First conditional: If we finish early, we’ll email the client. Second conditional: If we had another computer, we would finish faster.",
+      "sections": [
+        {
+          "id": "part-1",
+          "title": "Make a plan",
+          "questions": [
+            {
+              "id": "q1",
+              "prompt": "If the client calls this afternoon, I ___ a message.",
+              "options": [
+                "would take",
+                "will take"
+              ]
+            },
+            {
+              "id": "q2",
+              "prompt": "If we ___ the report by noon, we’ll send it today.",
+              "options": [
+                "will finish",
+                "finish"
+              ]
+            },
+            {
+              "id": "q3",
+              "prompt": "If the printer doesn’t work, we ___ the forms by email.",
+              "options": [
+                "will send",
+                "sent"
+              ]
+            },
+            {
+              "id": "q4",
+              "prompt": "We’ll ask for help if we ___ more time.",
+              "options": [
+                "need",
+                "will need"
+              ]
+            },
+            {
+              "id": "q5",
+              "prompt": "If Ana arrives early tomorrow, she ___ the meeting room.",
+              "options": [
+                "opened",
+                "will open"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "part-2",
+          "title": "Imagine a change",
+          "questions": [
+            {
+              "id": "q6",
+              "prompt": "Imagine we had a bigger office. If we had more space, we ___ another desk.",
+              "options": [
+                "bought",
+                "would buy"
+              ]
+            },
+            {
+              "id": "q7",
+              "prompt": "I don’t manage the office. If I ___ the manager, I would change the schedule.",
+              "options": [
+                "were",
+                "will be"
+              ]
+            },
+            {
+              "id": "q8",
+              "prompt": "We can’t afford the software. If it ___ less, we would buy it.",
+              "options": [
+                "cost",
+                "would cost"
+              ]
+            },
+            {
+              "id": "q9",
+              "prompt": "We only have one laptop. If we had two, we ___ at the same time.",
+              "options": [
+                "worked",
+                "could work"
+              ]
+            },
+            {
+              "id": "q10",
+              "prompt": "Imagine you could hire someone. What ___ if you had the budget?",
+              "options": [
+                "did you do",
+                "would you do"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
