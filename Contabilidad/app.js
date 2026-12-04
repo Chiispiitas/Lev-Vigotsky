@@ -19,7 +19,8 @@ import {
   CSV,
   download,
 } from "./presentation.js";
-import { groups, pages, renderView, reportData, reportTabs } from "./views.js";
+import { groups, pages, renderView, reportData, reportTabs, dashboardSummary } from "./views.js";
+import "./amount-arrows.js";
 import { formMarkup, formCommand, addLine, reconcileLines, refreshTotals } from "./forms.js";
 
 const app = document.querySelector("#app"),
@@ -737,6 +738,13 @@ async function handle(a) {
     }
     case "company-logo": {
       if (!readOnly()) {const {openCompanyLogo}=await import("./logo.js");openCompanyLogo(c,save);}
+      break;
+    }
+    case "print-summary": {
+      const date = day(), issuer = selectedLabel();
+      const summary = dashboardSummary(c, reports(c, date), date);
+      const {openPrintPreview} = await import("./documents.js");
+      openPrintPreview({kind:"dashboard", title:"Resumen contable", number:date, issuer, ...summary}, c.logo);
       break;
     }
     case "print":

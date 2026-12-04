@@ -39,6 +39,13 @@ dialog.veronica-document-dialog{width:min(860px,98vw);max-width:98vw;max-height:
 .doc-totals{break-inside:avoid}.doc-totals>div{display:flex;gap:12px;align-items:baseline;justify-content:space-between;padding:4px 0}.doc-totals>div strong{font-weight:500}.doc-totals .doc-grand{font-size:17px;font-weight:700;margin-top:4px;padding:8px 10px;background:#e8edee}.doc-totals .doc-grand strong{font-weight:700}
 .veronica-document footer{margin-top:38px;font-size:8px;color:#4c5960;letter-spacing:.12em}
 @media(max-width:570px){.doc-controls{font-size:12px;padding:8px}.doc-mast,.doc-customer,.doc-bottom{grid-template-columns:1fr;gap:18px}.doc-customer{margin:18px 0}.veronica-document .doc-lines :is(td,th){font-size:9px;padding:4px 2px}.veronica-document .doc-lines .doc-detail{min-width:50px}.veronica-document .doc-barcode svg{max-width:400px}.doc-bottom{gap:5px}}
+.dashboard-document > section { margin-top: 1.6rem; }
+.dashboard-document h3 { margin-bottom: .6rem; }
+.dashboard-document .doc-mast { display: block; }
+.dashboard-document .doc-mast h2 { margin: .4rem 0; }
+.dashboard-document .doc-pair { max-width: 28rem; grid-template-columns: 1fr auto; }
+.dashboard-document .doc-pair dd { font-weight: 650; }
+.dashboard-document .doc-lines :nth-child(2) { text-align: left; }
 @page{size:A4;margin:13mm}
 @media print{
  html:has(dialog.veronica-document-dialog[open]),body:has(dialog.veronica-document-dialog[open]){display:block!important;height:auto!important;max-height:none!important;overflow:visible!important;width:auto!important;padding:0!important;margin:0!important;background:white!important}

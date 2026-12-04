@@ -1,4 +1,4 @@
-const CACHE = "lev-contabilidad-shell-veronica-v10";
+const CACHE = "lev-contabilidad-shell-veronica-v11";
 const files = [
   "./",
   "./index.html",
@@ -14,6 +14,7 @@ const files = [
   "./workbook-import.js",
   "./report-export.js",
   "./app.js",
+  "./amount-arrows.js",
   "./ats.js",
   "./fiscal.js",
   "./sign.js",

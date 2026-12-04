@@ -121,6 +121,21 @@ export const reportTabs = [
   ["income", "Resultados"],
   ["tax", "IVA"],
 ];
+export function dashboardSummary(company, report, date) {
+  const cash = report.trialBalance
+    .filter(account => ["1.1.01", "1.1.02"].includes(account.code) || account.cashAccount)
+    .reduce((total, account) => total + account.balance, 0);
+  return {
+    metrics: [
+      ["Disponibilidades", usd(cash)],
+      ["Por cobrar", usd(report.receivables)],
+      ["Por pagar", usd(report.payables)],
+      ["Ventas acumuladas", usd(report.sales)],
+      ["Resultado acumulado", usd(report.profit)],
+    ],
+    journals: sortDate(company.journals.filter(entry => entry.date <= date)).slice(0, 6),
+  };
+}
 export function renderView(state) {
   const { c, r, page, tab, readOnly, asOf, fromDate, ledger, companyLabel } = state;
   const add = (label, action, id = "") => (readOnly ? "" : btn(label, action, id, "primary"));
@@ -128,27 +143,20 @@ export function renderView(state) {
   const namespace = (group) => title(pages[page], group);
   switch (page) {
     case "home": {
-      const bank = r.trialBalance
-        .filter((x) => ["1.1.01", "1.1.02"].includes(x.code) || x.cashAccount)
-        .reduce((s, a) => s + a.balance, 0);
+      const {metrics, journals} = dashboardSummary(c, r, day());
       return (
-        title("Resumen", companyLabel, ops("Nueva venta", "form", "sale")) +
+        title("Resumen", companyLabel, btn("Exportar PDF", "print-summary") + ops("Nueva venta", "form", "sale")) +
         '<section class="dashboard-hero"><div><p class="kicker">Disponibilidades</p><div class="balance">' +
-        usd(bank) +
+        metrics[0][1] +
         "</div><small>Saldo en caja y bancos al " +
         humanDate(day()) +
         "</small></div>" +
         btn("Ver caja y bancos", "nav", "bank") +
         "</section>" +
-        blockMetrics([
-          ["Por cobrar", usd(r.receivables)],
-          ["Por pagar", usd(r.payables)],
-          ["Ventas acumuladas", usd(r.sales)],
-          ["Resultado acumulado", usd(r.profit)],
-        ]) +
+        blockMetrics(metrics.slice(1)) +
         panel(
           "Movimientos recientes",
-          journalTable(c, sortDate(c.journals).slice(0, 6)),
+          journalTable(c, journals),
           btn("Libro diario", "nav", "journal", "text-btn"),
         ) +
         (readOnly

@@ -1,3 +1,40 @@
+.amount-spinner {
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
+.amount-spinner > input {
+  width: 100%;
+  padding-right: 2rem;
+  appearance: textfield;
+}
+.amount-spinner > input::-webkit-inner-spin-button,
+.amount-spinner > input::-webkit-outer-spin-button {
+  appearance: none;
+}
+.amount-spinner > button {
+  position: absolute;
+  inset-inline-end: 0;
+  width: 1.85rem;
+  height: 50%;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.amount-spinner > button:hover { background: #d8e6d4; }
+.amount-spinner:has(input:is(:disabled,[readonly])) > button { display: none; }
+.amount-spinner > .amount-up { top: 0; }
+.amount-spinner > .amount-down { bottom: 0; }
+.amount-spinner > button::before {
+  content: "";
+  width: .35rem;
+  height: .35rem;
+  border-top: 1.5px solid currentColor;
+  border-left: 1.5px solid currentColor;
+  transform: translateY(.12rem) rotate(45deg);
+}
+.amount-spinner > .amount-down::before { transform: translateY(-.12rem) rotate(225deg); }
+
 @font-face {
   font-family: "Verónica Wordmark";
   src: url("./assets/veronica-wordmark.woff2") format("woff2");

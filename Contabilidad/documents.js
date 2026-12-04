@@ -1,4 +1,4 @@
-import { h } from "./presentation.js";
+import { h, humanDate, usd } from "./presentation.js";
 import { validCompanyLogo } from "./engine.js";
 import { validKey } from "./sri-import.js";
 
@@ -141,6 +141,22 @@ const commercialEN={
   "Precio total":"Line total","Información adicional":"Additional information","Forma de pago":"Payment method","Total USD":"Total USD"
 };
 function renderSheet(m,{language="es",letterhead=false}={}) {
+  if (m.kind === "dashboard") {
+    const logo = validCompanyLogo(m.logo) ? '<img class="doc-logo" src="' + h(m.logo) + '" alt="">' : "";
+    const rows = m.journals.map(entry => {
+      const amounts = ["debit", "credit"].map(key => usd(entry.lines.reduce((sum, line) => sum + line[key], 0)));
+      return "<tr>" + [humanDate(entry.date), entry.memo || "Asiento", ...amounts]
+        .map(value => "<td>" + h(value) + "</td>").join("") + "</tr>";
+    }).join("");
+    return '<article class="veronica-document dashboard-document"><header class="doc-mast"><section>' +
+      logo + '<p class="doc-caption">VERÓNICA SOFTWARE CONTABLE</p><h1>Resumen contable</h1><h2>' + h(m.issuer) +
+      '</h2><p>Corte al ' + h(humanDate(m.number)) + ' · USD</p></section></header>' +
+      '<section><h3>Indicadores</h3><dl>' + m.metrics.map(([label, value]) => pair(label, value)).join("") +
+      '</dl></section><section><h3>Movimientos recientes</h3>' +
+      (rows ? '<table class="doc-lines"><thead><tr><th>Fecha</th><th>Concepto</th><th>Debe</th><th>Haber</th></tr></thead><tbody>' +
+        rows + '</tbody></table>' : '<p>Todavía no hay asientos en el libro diario.</p>') +
+      '</section></article>';
+  }
   if(m.kind==="transport")return renderGuide(m);
   const tr=label=>language==="en"?(commercialEN[label]||label):label;
   const showPair=([label,value])=>pair(tr(label),value);
