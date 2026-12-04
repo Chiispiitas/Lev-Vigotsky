@@ -89,10 +89,10 @@
       "availableFrom": "2026-12-01T00:00:00-05:00",
       "dueAt": "2026-12-08T23:59:59-05:00",
       "topic": "English · 5C",
-      "intro": "Listen and answer the first three questions. Then try the last three.",
+      "intro": "Read the text and answer the first three questions. Then try the last three.",
       "sections": [
         {
-          "id": "listening",
+          "id": "reading-passage",
           "questions": [
             {
               "id": "listening-1",
@@ -121,7 +121,9 @@
                 "Their names"
               ]
             }
-          ]
+          ],
+          "title": "Read",
+          "stimulus": "Our group will try a quiet start on Monday. If it works, we'll do it again on Thursday. Students can still ask for help, but they'll write their questions down first."
         },
         {
           "id": "reading",
@@ -1105,10 +1107,10 @@
       "availableFrom": "2026-12-01T00:00:00-05:00",
       "dueAt": "2026-12-08T23:59:59-05:00",
       "topic": "Business English · 5D",
-      "intro": "Listen and answer the first three questions. Then try the last three.",
+      "intro": "Read the text and answer the first three questions. Then try the last three.",
       "sections": [
         {
-          "id": "listening",
+          "id": "reading-passage",
           "questions": [
             {
               "id": "listening-1",
@@ -1137,7 +1139,9 @@
                 "Tuesday afternoon"
               ]
             }
-          ]
+          ],
+          "title": "Read",
+          "stimulus": "Hi Ava, our supplier hasn't sent the last two prices. The budget was due on Tuesday. I'm asking Mr. Ruiz if we can hand it in by Thursday morning instead."
         },
         {
           "id": "reading",
