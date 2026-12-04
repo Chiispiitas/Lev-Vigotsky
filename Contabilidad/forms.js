@@ -35,16 +35,35 @@ const dateInput = (value = day(), label = "Fecha", name = "date") =>
   input(name, label, value, 'type="date" required');
 const input = (name, label, value = "", attrs = 'required maxlength="150"') =>
   "<label>" + h(label) + '<input name="' + h(name) + '" value="' + h(value) + '" ' + attrs + "></label>";
-const select = (name, label, options) =>
+const select = (name, label, options, required = true) =>
   "<label>" +
   h(label) +
   '<select aria-label="' +
   h(label) +
   '" name="' +
   h(name) +
-  '" required>' +
+  '"' +
+  (required ? " required" : "") +
+  ">" +
   options +
   "</select></label>";
+const paymentTerms = [
+  ["Plazo", ["Contado", "Crédito"]],
+  ["Medio de pago", ["Efectivo", "Transferencia bancaria", "Depósito bancario", "Cheque", "Tarjeta de débito", "Tarjeta de crédito"]],
+];
+export function paymentTermOptions(selected = "") {
+  const options = paymentTerms.map(([group, choices]) =>
+    '<optgroup label="' + h(group) + '">' +
+    choices.map(choice => opt(choice, choice, selected)).join("") +
+    "</optgroup>"
+  ).join("");
+  const legacy = selected && !paymentTerms.some(([, choices]) => choices.includes(selected))
+    ? opt(selected, selected, selected)
+    : "";
+  return opt("", "Sin especificar", selected) + options + legacy;
+}
+const paymentTermsSelect = selected =>
+  select("terms", "Condiciones de pago", paymentTermOptions(selected), false);
 const checkbox = (name, text, checked = false) =>
   '<label class="check-row"><input type="checkbox" name="' +
   h(name) +
@@ -132,7 +151,7 @@ export function formMarkup(type, c, context = {}) {
     );
     if (type === "contact") content += fieldset("Condiciones comerciales", grid(
       optionalText("code","Código",40) + optionalText("category","Grupo") +
-      optionalText("seller","Vendedor") + optionalText("terms","Condiciones de pago",150) +
+      optionalText("seller","Vendedor") + paymentTermsSelect(p.terms) +
       select("priceLevel","Nivel de precio", values({1:"Precio 1",2:"Precio 2",3:"Precio 3",4:"Precio 4"},p.priceLevel || 1)) +
       link("arAccount","Cuenta por cobrar","asset") + link("apAccount","Cuenta por pagar","liability")));
   } else if (type === "item") {
@@ -187,7 +206,7 @@ export function formMarkup(type, c, context = {}) {
           input("seller","Vendedor",source?.seller||"",'maxlength="100"') +
           input("shipTo","Dirección de entrega",source?.shipTo||"",'maxlength="250"') +
           input("reference","Referencia / pedido",source?.reference||"",'maxlength="100"') +
-          input("terms","Condiciones de pago",source?.terms||"",'maxlength="150"') +
+          paymentTermsSelect(source?.terms) +
           (outgoing ? select("priceLevel","Nivel de precio",values({1:"Precio 1",2:"Precio 2",3:"Precio 3",4:"Precio 4"},source?.priceLevel||1)) : "") +
           memo("memo", "Observación", source?.memo),
       ) + btn(outgoing ? "Nuevo cliente" : "Nuevo proveedor","inline-master","contact","text-btn") +

@@ -21,7 +21,7 @@ import {
 } from "./presentation.js";
 import { groups, pages, renderView, reportData, reportTabs, dashboardSummary } from "./views.js";
 import "./amount-arrows.js";
-import { formMarkup, formCommand, addLine, reconcileLines, refreshTotals } from "./forms.js";
+import { formMarkup, formCommand, addLine, reconcileLines, refreshTotals, paymentTermOptions } from "./forms.js";
 
 const app = document.querySelector("#app"),
   dialog = document.querySelector("#editor");
@@ -994,7 +994,7 @@ document.addEventListener("change", (e) => {
     const who=c.contacts.find(x=>x.id===input.value);
     if(who) {
       f.elements.seller.value=who.seller||""; f.elements.shipTo.value=who.address||"";
-      f.elements.terms.value=who.terms||"";
+      f.elements.terms.innerHTML=paymentTermOptions(who.terms);
       if(f.elements.priceLevel) {f.elements.priceLevel.value=String(who.priceLevel||1); f.elements.priceLevel.dispatchEvent(new Event("change",{bubbles:true}));}
     }
   }
