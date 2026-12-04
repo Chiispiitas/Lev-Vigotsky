@@ -50,7 +50,25 @@ async function load(nameError = "") {
   if (!quiz) throw new Error("That quiz link doesn’t match a homework assignment.");
   title.textContent = quiz.title;
   document.title = quiz.title + " · " + course;
-  root.append(node("p", quiz.topic + (quiz.pages ? " · " + (quiz.book || "Personal Best B1") + " pp. " + quiz.pages : "")));
+  const quizText = (tag, text, file, label) => {
+    const block = node(tag);
+    if (!quiz.imageContent) {
+      block.textContent = text;
+      return block;
+    }
+    block.translate = false;
+    const image = node("img");
+    image.alt = label;
+    image.style.maxWidth = "100%";
+    image.style.height = "auto";
+    image.style.verticalAlign = "middle";
+    image.addEventListener("load", () => { image.width = Math.ceil(image.naturalWidth / 2); }, { once: true });
+    image.src = "reading-images/" + quiz.slug + "/" + file + ".png";
+    block.append(image);
+    return block;
+  };
+  if (quiz.imageContent) title.replaceChildren(quizText("span", quiz.title, "title", "Worksheet title"));
+  root.append(quizText("p", quiz.topic + (quiz.pages ? " · " + (quiz.book || "Personal Best B1") + " pp. " + quiz.pages : ""), "topic", "Lesson and book pages"));
   if (!schoolExam) root.append(node("p", "Due " + dateLabel(quiz.dueAt) + " at 11:59 p.m."));
   const storageKey = "ueplv-homework:" + version + ":" + slug;
   let draft = {};
@@ -93,7 +111,7 @@ async function load(nameError = "") {
   form.append(nameLabel, nameMessage);
   if (!draft.pending) {
     let number = 0;
-    for (const section of quiz.sections) {
+    for (const [sectionIndex, section] of quiz.sections.entries()) {
       if (section.id === "listening") {
         const audio = node("audio");
         audio.className = "practice-audio";
@@ -102,16 +120,17 @@ async function load(nameError = "") {
         audio.src = "audio/" + quiz.slug + ".mp3";
         form.append(node("h2", "Listen"), node("p", "Play it again if you need to."), audio);
       } else {
-        form.append(node("h2", section.title || "Quick practice"));
-        if (section.stimulus) form.append(node("p", section.stimulus));
+        form.append(quizText("h2", section.title || "Quick practice", "section-" + sectionIndex, "Part " + (sectionIndex + 1)));
+        if (section.stimulus) form.append(quizText("p", section.stimulus, "passage-" + sectionIndex, "Reading passage"));
       }
       for (const question of section.questions) {
         const field = node("fieldset");
         field.className = "question-panel";
-        field.append(node("legend", (++number) + ". " + question.prompt));
+        number++;
+        field.append(quizText("legend", number + ". " + question.prompt, "q-" + number, "Question " + number));
         const controls = node("div");
         controls.className = "question-controls";
-        for (const option of question.options) {
+        for (const [optionIndex, option] of question.options.entries()) {
           const label = node("label");
           label.className = "choice-row";
           const input = node("input");
@@ -120,7 +139,7 @@ async function load(nameError = "") {
           input.value = option;
           input.required = true;
           input.checked = draft.answers?.[question.id] === option;
-          label.append(input, node("span", option));
+          label.append(input, quizText("span", option, "q-" + number + "-a-" + optionIndex, "Option " + (optionIndex + 1)));
           controls.append(label);
         }
         field.append(controls);
@@ -133,7 +152,7 @@ async function load(nameError = "") {
   const status = node("p");
   status.setAttribute("role", "status");
   form.append(button, status);
-  root.append(node("p", quiz.intro), form);
+  root.append(quizText("p", quiz.intro, "intro", "Worksheet instructions"), form);
   if (nameError) name.focus();
   form.addEventListener("input", () => {
     if (draft.pending) return;

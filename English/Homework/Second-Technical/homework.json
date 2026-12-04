@@ -157,7 +157,8 @@
             }
           ]
         }
-      ]
+      ],
+      "imageContent": true
     },
     {
       "slug": "school-day-fixes",
@@ -237,7 +238,8 @@
             }
           ]
         }
-      ]
+      ],
+      "imageContent": true
     },
     {
       "slug": "tried-it-once",
@@ -1175,7 +1177,8 @@
             }
           ]
         }
-      ]
+      ],
+      "imageContent": true
     },
     {
       "slug": "better-shift-plan",
@@ -1255,7 +1258,8 @@
             }
           ]
         }
-      ]
+      ],
+      "imageContent": true
     },
     {
       "slug": "missing-order",
