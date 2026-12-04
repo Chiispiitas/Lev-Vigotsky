@@ -167,10 +167,10 @@
       "availableFrom": "2026-12-03T00:00:00-05:00",
       "dueAt": "2026-12-10T23:59:59-05:00",
       "topic": "English · 5A/5C",
-      "intro": "Listen and answer the first three questions. Then try the last three.",
+      "intro": "Read the text and answer the first three questions. Then try the last three.",
       "sections": [
         {
-          "id": "listening",
+          "id": "reading-passage",
           "questions": [
             {
               "id": "listening-1",
@@ -199,7 +199,9 @@
                 "Saturday"
               ]
             }
-          ]
+          ],
+          "title": "Read",
+          "stimulus": "Nina keeps forgetting the group materials. Her friend tells her to put them by the front door at night. If Nina remembers them all week, she'll stop using the reminder on Sunday."
         },
         {
           "id": "reading",
@@ -1181,10 +1183,10 @@
       "availableFrom": "2026-12-03T00:00:00-05:00",
       "dueAt": "2026-12-10T23:59:59-05:00",
       "topic": "Business English · 5B/5D",
-      "intro": "Listen and answer the first three questions. Then try the last three.",
+      "intro": "Read the text and answer the first three questions. Then try the last three.",
       "sections": [
         {
-          "id": "listening",
+          "id": "reading-passage",
           "questions": [
             {
               "id": "listening-1",
@@ -1213,7 +1215,9 @@
                 "One week"
               ]
             }
-          ]
+          ],
+          "title": "Read",
+          "stimulus": "People on the morning shift get several calls at once. Elena suggests that one person answer calls and the other check stock. She wants to try the new plan for a week before asking the manager to approve it."
         },
         {
           "id": "reading",
