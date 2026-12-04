@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const GROUPS = new Set(["", "science", "technical"]);
+const FULL_NAME = /^\p{L}+(?:[-'’]\p{L}+)*(?:\s+\p{L}+(?:[-'’]\p{L}+)*)+$/u;
 
 export class AttemptError extends Error {
   constructor(status, message) {
@@ -99,12 +100,9 @@ function homeworkRecordId(examId, officialName) {
   return id.replace(/^(........)(....)(....)(....)(............)$/, "$1-$2-$3-$4-$5");
 }
 
-async function saveHomework(attempt, record, store, timestamp, validateName) {
-  const receipt = { attemptId: attempt.attemptId };
-  record.title = validateName(attempt);
-  record._id = homeworkRecordId(attempt.examId, record.title);
-  const saved = await store.get(record._id);
-  if (saved) return { ...receipt, alreadySubmitted: saved.requestDigest !== record.requestDigest };
+async function findHomework(attempt, officialName, store, validateName) {
+  const saved = await store.get(homeworkRecordId(attempt.examId, officialName));
+  if (saved) return saved;
 
   // Records created before the unique ID was introduced may use an alias.
   for await (const old of store.homeworkAttempts(attempt.examId)) {
@@ -115,10 +113,37 @@ async function saveHomework(attempt, record, store, timestamp, validateName) {
       if (!(error instanceof AttemptError && error.status === 422)) throw error;
       continue;
     }
-    if (official === record.title) {
-      return { ...receipt, alreadySubmitted: old.requestDigest !== record.requestDigest };
-    }
+    if (official === officialName) return old;
   }
+}
+
+function schoolExamName(name) {
+  if (!FULL_NAME.test(name)) throw new AttemptError(422, "Enter at least one first name and one last name.");
+  return normalizeAnswer(name).normalize("NFD").replace(/\p{M}/gu, "");
+}
+
+export async function checkQuizName(body, keys, store, validateName) {
+  const { examId, keyVersion } = body;
+  const studentName = typeof body.studentName === "string" ? body.studentName.trim() : "";
+  const key = typeof keyVersion === "string" && Object.hasOwn(keys, keyVersion) &&
+    typeof examId === "string" && Object.hasOwn(keys[keyVersion], examId) && keys[keyVersion][examId];
+  if (!key || (!key.availableFrom && !key.schoolExam)) throw new AttemptError(409, "This quiz is unavailable.");
+  if (studentName.length > 100 || !FULL_NAME.test(studentName)) {
+    throw new AttemptError(422, "Enter at least one first name and one last name.");
+  }
+  const attempt = { examId, studentName };
+  const saved = key.availableFrom
+    ? await findHomework(attempt, validateName(attempt), store, validateName)
+    : await store.get(homeworkRecordId(examId, schoolExamName(studentName)));
+  return { alreadySubmitted: Boolean(saved) };
+}
+
+async function saveHomework(attempt, record, store, timestamp, validateName) {
+  const receipt = { attemptId: attempt.attemptId };
+  record.title = validateName(attempt);
+  record._id = homeworkRecordId(attempt.examId, record.title);
+  const saved = await findHomework(attempt, record.title, store, validateName);
+  if (saved) return { ...receipt, alreadySubmitted: saved.requestDigest !== record.requestDigest };
   if (timestamp < new Date(attempt.key.availableFrom) || timestamp > new Date(attempt.key.dueAt)) {
     throw new AttemptError(410, "This homework is outside its submission window.");
   }
@@ -156,14 +181,11 @@ export async function submitAttempt(body, keys, store, now = () => new Date(), v
   if (attempt.key.availableFrom) return saveHomework(attempt, record, store, timestamp, validateName);
 
   if (attempt.key.schoolExam) {
-    const name = attempt.studentName;
-    if (!/^\p{L}+(?:[-'’]\p{L}+)*(?:\s+\p{L}+(?:[-'’]\p{L}+)*)+$/u.test(name)) {
-      throw new AttemptError(422, "Enter at least one first name and one last name.");
-    }
+    const canonicalName = schoolExamName(attempt.studentName);
     if (Object.values(attempt.answers).some(answer => !answer)) {
       throw new AttemptError(400, "Answer every exam question before submitting.");
     }
-    record._id = homeworkRecordId(attempt.examId, normalizeAnswer(name).normalize("NFD").replace(/\p{M}/gu, ""));
+    record._id = homeworkRecordId(attempt.examId, canonicalName);
     try {
       await store.insert(record);
       return { attemptId: attempt.attemptId };

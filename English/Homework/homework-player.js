@@ -6,6 +6,8 @@ const selectedTrack = new URLSearchParams(location.search).get("subject");
 const schoolExam = document.body.dataset.schoolExam;
 const localize = (english, spanish) => schoolExam ? spanish : english;
 const slug = schoolExam || new URLSearchParams(location.search).get("quiz");
+const completedMessage = "YOU ALREADY COMPLETED THIS QUIZ";
+const fullName = /^\p{L}+(?:[-'’]\p{L}+)*(?:\s+\p{L}+(?:[-'’]\p{L}+)*)+$/u;
 const dateLabel = value => new Intl.DateTimeFormat("en-US", {
   weekday: "short", month: "short", day: "numeric", timeZone: "America/Guayaquil"
 }).format(new Date(value));
@@ -17,7 +19,7 @@ function node(tag, content) {
 }
 
 function showConfirmation(container, alreadySubmitted = false) {
-  const message = node("p", alreadySubmitted ? localize("You already submitted this quiz.", "Ya enviaste este examen.") : localize("Submitted. Your answers are saved.", "Examen enviado. Tus respuestas se guardaron."));
+  const message = node("p", alreadySubmitted ? completedMessage : localize("Submitted. Your answers are saved.", "Examen enviado. Tus respuestas se guardaron."));
   message.setAttribute("role", "status");
   container.replaceChildren(message);
 }
@@ -83,7 +85,7 @@ async function load(nameError = "") {
     }
     const confirmation = node("section");
     root.append(confirmation);
-    showConfirmation(confirmation, draft.alreadySubmitted);
+    showConfirmation(confirmation, true);
     return;
   }
   const now = Date.now();
@@ -109,6 +111,9 @@ async function load(nameError = "") {
   nameMessage.setAttribute("aria-live", "polite");
   if (nameError) name.setAttribute("aria-invalid", "true");
   form.append(nameLabel, nameMessage);
+  const questions = node("div");
+  questions.hidden = true;
+  form.append(questions);
   if (!draft.pending) {
     let number = 0;
     for (const [sectionIndex, section] of quiz.sections.entries()) {
@@ -118,10 +123,10 @@ async function load(nameError = "") {
         audio.controls = true;
         audio.preload = "metadata";
         audio.src = "audio/" + quiz.slug + ".mp3";
-        form.append(node("h2", "Listen"), node("p", "Play it again if you need to."), audio);
+        questions.append(node("h2", "Listen"), node("p", "Play it again if you need to."), audio);
       } else {
-        form.append(quizText("h2", section.title || "Quick practice", "section-" + sectionIndex, "Part " + (sectionIndex + 1)));
-        if (section.stimulus) form.append(quizText("p", section.stimulus, "passage-" + sectionIndex, "Reading passage"));
+        questions.append(quizText("h2", section.title || "Quick practice", "section-" + sectionIndex, "Part " + (sectionIndex + 1)));
+        if (section.stimulus) questions.append(quizText("p", section.stimulus, "passage-" + sectionIndex, "Reading passage"));
       }
       for (const question of section.questions) {
         const field = node("fieldset");
@@ -143,16 +148,60 @@ async function load(nameError = "") {
           controls.append(label);
         }
         field.append(controls);
-        form.append(field);
+        questions.append(field);
       }
     }
   }
   const button = node("button", draft.pending ? localize("Retry submission", "Volver a enviar") : localize("Submit quiz", "Enviar examen"));
   button.className = "button primary";
+  button.disabled = !draft.pending;
   const status = node("p");
   status.setAttribute("role", "status");
   form.append(button, status);
   root.append(quizText("p", quiz.intro, "intro", "Worksheet instructions"), form);
+  const nameHint = nameMessage.textContent;
+  let checkedName = "";
+  let nameCheckTimer;
+  let nameCheckVersion = 0;
+  function checkName() {
+    if (draft.pending) return;
+    clearTimeout(nameCheckTimer);
+    const checkVersion = ++nameCheckVersion;
+    const studentName = name.value.trim();
+    checkedName = "";
+    questions.hidden = true;
+    button.disabled = true;
+    nameMessage.textContent = nameHint;
+    name.removeAttribute("aria-invalid");
+    if (!fullName.test(studentName)) return;
+    nameCheckTimer = setTimeout(async () => {
+      nameMessage.textContent = localize("Checking your name…", "Verificando tu nombre…");
+      try {
+        const res = await fetch(window.UEPLV_SITE_CONFIG.API_BASE_URL + "/submit", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "check-name", examId: quiz.id, keyVersion: version, studentName })
+        });
+        const result = await res.json();
+        if (checkVersion !== nameCheckVersion) return;
+        if (res.status === 422 || result.alreadySubmitted) {
+          nameMessage.textContent = result.alreadySubmitted ? completedMessage : result.error;
+          name.setAttribute("aria-invalid", "true");
+          return;
+        }
+        if (!res.ok || result.alreadySubmitted !== false) throw new Error();
+        checkedName = studentName;
+        questions.hidden = false;
+        button.disabled = false;
+        nameMessage.textContent = "";
+      } catch {
+        if (checkVersion !== nameCheckVersion) return;
+        nameMessage.textContent = localize("Couldn’t check your name. Click the name field again to retry.", "No se pudo verificar tu nombre. Haz clic en el campo para reintentar.");
+      }
+    }, 400);
+  }
+  name.addEventListener("input", checkName);
+  name.addEventListener("click", () => { if (!checkedName) checkName(); });
+  if (name.value && !nameError) checkName();
   if (nameError) name.focus();
   form.addEventListener("input", () => {
     if (draft.pending) return;
@@ -166,12 +215,7 @@ async function load(nameError = "") {
     event.preventDefault();
     if (button.disabled) return;
     const student = name.value.trim();
-    if (!draft.pending && !/^\p{L}+(?:[-'’]\p{L}+)*(?:\s+\p{L}+(?:[-'’]\p{L}+)*)+$/u.test(student)) {
-      nameMessage.textContent = localize("Enter at least one first name and one last name.", "Escribe al menos un nombre y un apellido.");
-      name.setAttribute("aria-invalid", "true");
-      name.focus();
-      return;
-    }
+    if (!draft.pending && student !== checkedName) return;
     if (!draft.pending) {
       const values = new FormData(form);
       values.delete("student");
